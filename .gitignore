@@ -1,0 +1,44 @@
+# Build & runtime artifacts
+*.exe
+*.dll
+*.so
+*.dylib
+dist/
+build/
+target/
+node_modules/
+.venv/
+__pycache__/
+tmp/
+
+# Local index databases & thumbnail caches
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+.media-vault/
+cache/
+thumbs/
+
+# Never commit real personal media files
+*.mp4
+*.mov
+*.mkv
+*.webm
+*.avi
+*.png
+*.jpg
+*.jpeg
+*.webp
+!testdata/**/*.png
+!testdata/**/*.jpg
+!testdata/**/*.webp
+!testdata/**/*.mp4
+!testdata/**/*.json
+
+# IDE & OS
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+.env
