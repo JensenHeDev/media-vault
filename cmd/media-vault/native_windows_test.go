@@ -361,9 +361,15 @@ function Find-Control($property,$value) {
   $script:step++
   $field=if ($property -eq 'Name') { [Windows.Automation.AutomationElement]::NameProperty } else { [Windows.Automation.AutomationElement]::AutomationIdProperty }
   $match=[Windows.Automation.PropertyCondition]::new($field,$value)
+  $tile = $property -eq 'Name' -and $value -eq ('查看 ' + $env:VAULT_TEST_ASSET)
+  if ($tile) {
+    $match=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty,[Windows.Automation.ControlType]::Button)
+  }
   $end=[DateTime]::UtcNow.AddSeconds(10)
   do {
-    $el=$root.FindFirst([Windows.Automation.TreeScope]::Descendants,$match)
+    if ($tile) {
+      $el=$root.FindAll([Windows.Automation.TreeScope]::Descendants,$match) | Where-Object { $_.Current.Name.StartsWith($value + ' · ') } | Select-Object -First 1
+    } else { $el=$root.FindFirst([Windows.Automation.TreeScope]::Descendants,$match) }
     if ($el) { return $el }
     Start-Sleep -Milliseconds 100
   } while ([DateTime]::UtcNow -lt $end)
@@ -377,7 +383,7 @@ function Invoke-Control($id) {
 }
 `, hwnd) + actions
 	cmd := exec.CommandContext(ctx, "powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script)
-	cmd.Env = append(os.Environ(), "LOCALAPPDATA="+base, "VAULT_TEST_ASSET="+filepath.ToSlash(file))
+	cmd.Env = append(os.Environ(), "LOCALAPPDATA="+base, "VAULT_TEST_ASSET="+filepath.Base(file))
 	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NO_WINDOW}
 	out, err := cmd.CombinedOutput()
 	if err != nil {

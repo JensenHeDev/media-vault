@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -24,8 +25,49 @@ var (
 	user32   = syscall.NewLazyDLL("user32.dll")
 )
 
+// Only read preferences on the error path. A normal launch reads them once
+// in OpenDesktop. Existing profiles without language use the original Chinese.
+func launchLanguage(home string) string {
+	var prefs struct {
+		Language string `json:"language"`
+	}
+	if data, err := os.ReadFile(filepath.Join(home, "folders.json")); err == nil && json.Unmarshal(data, &prefs) == nil {
+		switch prefs.Language {
+		case "en":
+			return "en"
+		case "", "zh-CN":
+			return "zh-CN"
+		}
+	}
+	id, _, _ := kernel32.NewProc("GetUserDefaultUILanguage").Call()
+	if id&0x3ff == 4 {
+		return "zh-CN"
+	}
+	return "en"
+}
+
+type launchFailure struct {
+	cause    error
+	language string
+}
+
+func (e *launchFailure) Unwrap() error { return e.cause }
+func (e *launchFailure) Error() string {
+	if e.language == "zh-CN" {
+		return "无法启动媒体库。\n" + e.cause.Error()
+	}
+	switch {
+	case errors.Is(e.cause, errProfileBusy):
+		return "This profile is in use. Quit the older Media Vault instance and try again."
+	case errors.Is(e.cause, errDesktopWindow):
+		return "Cannot open the desktop window. Install or repair Microsoft Edge WebView2 Evergreen Runtime and check that the profile folder is writable."
+	default:
+		return "Cannot open Media Vault. Check the local profile folder, folders.json and folder permissions."
+	}
+}
+
 func launchError(err error) {
-	msg, _ := syscall.UTF16PtrFromString("无法启动媒体库。\n" + err.Error())
+	msg, _ := syscall.UTF16PtrFromString(err.Error())
 	title, _ := syscall.UTF16PtrFromString("Media Vault")
 	user32.NewProc("MessageBoxW").Call(0, uintptr(unsafe.Pointer(msg)), uintptr(unsafe.Pointer(title)), 0x10)
 }
@@ -94,7 +136,30 @@ func activate(ctx context.Context, name *uint16) error {
 type desktopWindow func(context.Context, string, *desktopSession) error
 
 func desktop(parent context.Context, args []string, stderr io.Writer) error {
-	return launch(parent, args, stderr, runWindow)
+	err := launch(parent, args, stderr, runWindow)
+	if err == nil {
+		return nil
+	}
+	// Do not interpret a malformed command line as a profile location.
+	var home string
+	if len(args) == 2 && (args[0] == "-data" || args[0] == "--data") {
+		home = args[1]
+	}
+	if len(args) == 1 && (strings.HasPrefix(args[0], "-data=") || strings.HasPrefix(args[0], "--data=")) {
+		_, home, _ = strings.Cut(args[0], "=")
+	}
+	if len(args) > 0 && home == "" {
+		return err
+	}
+	if home == "" {
+		if base, readErr := os.UserCacheDir(); readErr == nil {
+			home = filepath.Join(base, "MediaVault")
+		}
+	}
+	if home == "" || strings.HasPrefix(filepath.ToSlash(home), "//") {
+		return err
+	}
+	return &launchFailure{cause: err, language: launchLanguage(home)}
 }
 
 func launch(parent context.Context, args []string, stderr io.Writer, window desktopWindow) error {

@@ -14,29 +14,30 @@ import (
 	"media-vault/dedupe"
 )
 
-func query(ctx context.Context, args []string, stdout, stderr io.Writer) error {
+func query(ctx context.Context, args []string, stdout, stderr io.Writer, lang cliLanguage) error {
+	usage := lang.help()
 	command := args[0]
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	flags.Usage = func() { fmt.Fprintln(stderr, usage); flags.PrintDefaults() }
-	db := flags.String("db", "", "existing media-vault SQLite file")
+	db := flags.String("db", "", lang.text("existing media-vault SQLite file", "已有的 Media Vault SQLite 索引"))
 	var filter catalog.Filter
 	var threshold, rating int
 	var tags []string
 	var clearTags bool
 	switch command {
 	case "search":
-		flags.IntVar(&filter.Limit, "limit", 25, "page size from 1 to 500")
-		flags.IntVar(&filter.Offset, "offset", 0, "skip this many results")
-		flags.StringVar(&filter.Model, "model", "", "match the exact model name")
-		flags.StringVar(&filter.Tag, "tag", "", "match the exact tag")
-		flags.IntVar(&filter.MinRating, "min-rating", 0, "minimum rating from 0 to 5")
+		flags.IntVar(&filter.Limit, "limit", 25, lang.text("page size from 1 to 500", "每页 1 至 500 项"))
+		flags.IntVar(&filter.Offset, "offset", 0, lang.text("skip this many results", "跳过指定数量的结果"))
+		flags.StringVar(&filter.Model, "model", "", lang.text("match the exact model name", "精确匹配模型名称"))
+		flags.StringVar(&filter.Tag, "tag", "", lang.text("match the exact tag", "精确匹配标签"))
+		flags.IntVar(&filter.MinRating, "min-rating", 0, lang.text("minimum rating from 0 to 5", "最低评分，0 至 5"))
 	case "dedupe":
-		flags.IntVar(&threshold, "threshold", 6, "inclusive pHash Hamming distance from 0 to 64")
+		flags.IntVar(&threshold, "threshold", 6, lang.text("inclusive pHash Hamming distance from 0 to 64", "pHash 汉明距离上限，0 至 64，含边界"))
 	case "inspect":
-		flags.Func("tag", "replace tags with this list (repeatable)", func(value string) error { tags = append(tags, value); return nil })
-		flags.BoolVar(&clearTags, "clear-tags", false, "remove all tags in the index")
-		flags.IntVar(&rating, "rating", 0, "set 1 to 5 stars in the index, or 0 to clear")
+		flags.Func("tag", lang.text("replace tags with this list (repeatable)", "用此列表替换标签，可重复"), func(value string) error { tags = append(tags, value); return nil })
+		flags.BoolVar(&clearTags, "clear-tags", false, lang.text("remove all tags in the index", "清空该素材的索引标签"))
+		flags.IntVar(&rating, "rating", 0, lang.text("set 1 to 5 stars in the index, or 0 to clear", "设置 1 至 5 星，0 清空评分"))
 	}
 	if err := flags.Parse(args[1:]); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -49,7 +50,7 @@ func query(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	}
 	if clearTags {
 		if tags != nil {
-			return errors.New("-clear-tags conflicts with -tag")
+			return errors.New(lang.text("-clear-tags conflicts with -tag", "-clear-tags 与 -tag 不能同时使用"))
 		}
 		tags = []string{}
 	}
@@ -75,7 +76,7 @@ func query(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		result, err = store.Search(ctx, filter)
 	case "dedupe":
 		if threshold < 0 || threshold > 64 {
-			return errors.New("threshold must be 0..64")
+			return errors.New(lang.text("threshold must be 0..64", "阈值必须为 0 至 64"))
 		}
 		items, e := store.Fingerprints(ctx)
 		if e != nil {

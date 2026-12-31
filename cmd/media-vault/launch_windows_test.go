@@ -21,6 +21,20 @@ import (
 	"golang.org/x/sys/windows"
 )
 
+func TestLaunchLanguage(t *testing.T) {
+	home := t.TempDir()
+	for _, lang := range []string{"", "zh-CN", "en"} {
+		if err := os.WriteFile(filepath.Join(home, "folders.json"), []byte(`{"language":"`+lang+`"}`), 0600); err != nil {
+			t.Fatal(err)
+		}
+		got := launchLanguage(home)
+		failure := &launchFailure{errDesktopWindow, got}
+		if !errors.Is(failure, errDesktopWindow) || strings.Contains(failure.Error(), "修复") != (lang != "en") {
+			t.Fatal("incorrect localized launch error")
+		}
+	}
+}
+
 func TestFitBounds(t *testing.T) {
 	area := windowRect{-1200, 30, 0, 930}
 	for _, tc := range []struct{ saved, want windowRect }{
@@ -257,7 +271,7 @@ func TestIncompatibleInstance(t *testing.T) {
 	file := filepath.Join(home, "desktop.port")
 	writeFixture(t, file, []byte(port))
 	err = desktop(t.Context(), []string{"-data", home}, io.Discard)
-	if !errors.Is(err, errProfileBusy) || !strings.Contains(err.Error(), "旧版") || requests.Load() != 0 {
+	if !errors.Is(err, errProfileBusy) || (!strings.Contains(err.Error(), "旧版") && !strings.Contains(err.Error(), "older Media Vault")) || requests.Load() != 0 {
 		t.Fatal("expected conflict without contacting the legacy service")
 	}
 	if got, err := os.ReadFile(file); err != nil || string(got) != port {

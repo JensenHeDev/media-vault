@@ -144,6 +144,30 @@ func TestScanSnapshotLifecycle(t *testing.T) {
 	}
 }
 
+func TestLocalizedCLI(t *testing.T) {
+	for _, cmd := range []string{"scan", "inspect", "search", "dedupe", "desktop"} {
+		var out bytes.Buffer
+		err := run(t.Context(), []string{"--lang", "zh-CN", cmd, "-h"}, &out, &out)
+
+		if err != nil || !bytes.Contains(out.Bytes(), []byte("用法")) {
+			t.Fatalf("help %s: %v", cmd, err)
+		}
+	}
+	if run(t.Context(), []string{"--lang", "bad", "-h"}, io.Discard, io.Discard) == nil {
+		t.Fatal("invalid language")
+	}
+	root := t.TempDir()
+	var en, zh bytes.Buffer
+	for lang, out := range map[string]*bytes.Buffer{"zh-CN": &zh, "en": &en} {
+		if err := run(t.Context(), []string{"--lang", lang, "scan", root}, out, io.Discard); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !json.Valid(zh.Bytes()) || !bytes.Equal(en.Bytes(), zh.Bytes()) {
+		t.Fatal("language changed snapshot JSON")
+	}
+}
+
 func TestCommandErrorsAndHelp(t *testing.T) {
 	root := t.TempDir()
 	cache := filepath.Join(t.TempDir(), "bad.json")
