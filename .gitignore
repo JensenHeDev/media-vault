@@ -1,3 +1,6 @@
+# Local orchestration state
+.codex-relay/
+
 # Build & runtime artifacts
 *.exe
 *.dll
@@ -11,11 +14,21 @@ node_modules/
 __pycache__/
 tmp/
 
-# Local index databases & thumbnail caches
+# Local snapshots, index databases and thumbnail caches
+*.snapshot.json
 *.db
 *.db-wal
 *.db-shm
 *.sqlite
+*.sqlite3
+*.thumbs/
+*.db-journal
+*.sqlite-journal
+*.sqlite3-journal
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite3-wal
+*.sqlite3-shm
 .media-vault/
 cache/
 thumbs/

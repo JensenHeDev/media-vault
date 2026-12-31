@@ -5,20 +5,16 @@
   "warningRounds": 50,
   "warningTokens": 150000,
   "checks": [
-    "git status --short"
+    "go vet ./...",
+    "go test -count=1 ./...",
+    "go build -trimpath -ldflags=\"-s -w -H=windowsgui\" -o dist/ ./...",
+    "node --check internal/workbench/static/app.js && node --check internal/workbench/static/view.js && node --check internal/workbench/static/review.js && node --check internal/workbench/static/folders.js && node --check internal/workbench/static/tree.js",
+    "git diff --check"
   ],
   "stages": [
     {
-      "title": "阶段 1/3：技术选型决策、增量扫描、PNG 元数据解析与感知哈希",
-      "prompt": "请作为资深系统架构师，在 MIT 开源仓库 `media-vault`（`F:\\AiCoding\\WorkSpace\\media-vault`）中推进阶段 1/3。\n\n【接力、分流与合规红线】\n1. 若收到 `bind` 指令，先执行绑定；严禁压缩上下文（`/compact`）或中途切换模型（锁定 `gpt-6.3-astra` / `xhigh`）。\n2. 任务分流（按目录严格隔离，禁止多代理改同一文件，子代理只回传路径+摘要+结果）：\n   - 主代理：阶段 0 技术选型（`docs/ADR-001-tech-stack.md`）、项目骨架与核心资产模型、`relay.config.json` `checks` 更新及最终集成验收。\n   - 分流 A：`scanner` 目录（增量目录扫描 + 忽略规则 + 只读保证与单测）。\n   - 分流 B：`metadata` 与 `phash` 目录（PNG `tEXt`/`iTXt` ComfyUI 元数据解析 + dHash/pHash 感知哈希 + 合成 PNG 样本与单测）。\n3. 合规红线：所有测试素材必须用代码现场合成（带模拟 `tEXt`/`iTXt` 块的 PNG、合成测试图、短测试视频），严禁读取或引入用户本地真实私人素材、真实路径或密钥，不发起外部网络请求。\n4. 架构原则：对用户指定的源媒体目录严格保持**只读**，严禁移动、改名或修改原文件。\n5. 接到收尾提醒或完成本阶段闭环后，更新根目录 `HANDOFF.md`（首行 `# media-vault 1/3 DONE|CONTINUE|BLOCKED`，含当前进度、已改文件、验证结果、下一步清单四节），并把 `relay.config.json` 中 `checks` 更新为所选技术栈的全量静态检查+单测+构建命令，再结束本轮。\n\n【本阶段目标】\n1. 阶段 0 技术选型（写入 `docs/ADR-001-tech-stack.md`）：对比本机已就绪工具链（Go / Rust / Node.js 22+pnpm / Python 3.12+uv），权衡单文件本地分发、SQLite FTS5 支持、PNG chunk 解析、图像感知哈希速度、`ffmpeg`/`ffprobe` 调度与内嵌本地 Web UI，拍板最终技术栈并搭建项目骨架。\n2. 实现增量目录扫描器（按 size + mtime + SHA256，支持忽略规则与只读保证）。\n3. 实现 PNG `tEXt`/`iTXt` 元数据解析器（提取 ComfyUI/SD 的 prompt、negative prompt、seed、model、workflow JSON）与图像感知哈希（dHash/pHash）。\n4. 编写纯合成测试集与边界单元测试，确保全量检查、单测与构建通过并更新 `HANDOFF.md`。"
-    },
-    {
-      "title": "阶段 2/3：SQLite FTS5 检索引擎、FFmpeg 抽帧、去重分组与 CLI 压测",
-      "prompt": "请继续接力推进 `media-vault` 阶段 2/3。先读取根目录 `HANDOFF.md` 与 `docs/ADR-001-tech-stack.md` 承接阶段 1 成果。\n\n【接力与分流规范】\n1. 若收到 `bind` 指令请先执行；严禁 `/compact` 或换模型。\n2. 任务分流（按目录隔离，禁止冲突修改同一文件，子代理只回传路径+摘要+结果）：\n   - 主代理：SQLite FTS5 存储契约、CLI（`scan`/`search`/`dedupe`/`inspect`）集成与 10,000+ 条合成记录 Benchmark 验收。\n   - 分流 A：`media` / `ffmpeg` 目录（`ffprobe`/`ffmpeg` 抽帧、`.webp` 缩略图、关键帧感知哈希与超时降级单测）。\n   - 分流 B：`dedupe` 目录（SHA256 精确分组 + 汉明距离近似相似分组 + 冗余空间计算单测）。\n3. 本阶段暂不写前端瀑布流页面；接到收尾提醒或完成闭环时，更新 `HANDOFF.md`（首行 `# media-vault 2/3 DONE|CONTINUE|BLOCKED`）并运行全量门禁。\n\n【本阶段目标】\n1. 建立本地 SQLite + FTS5 索引库：支持资产表、Prompt/Workflow 关联表、标签/评分表与毫秒级全文检索。\n2. 集成局部 `ffprobe`/`ffmpeg` 封装（带超时与优雅降级）：提取视频时长、分辨率、FPS，抽取关键帧生成轻量 `.webp` 缩略图并计算关键帧感知哈希。\n3. 实现双层去重聚类引擎：SHA256 精确重复分组 + 汉明距离阈值可控的近似相似分组，计算可释放冗余空间报告。\n4. 完善 CLI（`scan`、`search`、`dedupe`、`inspect`）与 10,000+ 条合成索引记录基准测试，完成全量单测、静态检查与构建验收。"
-    },
-    {
-      "title": "阶段 3/3：本地瀑布流 Web 工作台与单文件交付",
-      "prompt": "请继续接力推进 `media-vault` 阶段 3/3。先读取根目录 `HANDOFF.md` 承接阶段 2 成果。\n\n【接力与分流规范】\n1. 若收到 `bind` 指令请先执行；严禁 `/compact` 或换模型。\n2. 仅绑定 `127.0.0.1` 本地回环地址，零外网依赖，优先内嵌静态前端资源。\n3. 接到收尾提醒或完成闭环时，更新 `HANDOFF.md`（首行 `# media-vault 3/3 DONE|CONTINUE|BLOCKED`）并完成全量门禁。\n\n【本阶段目标】\n1. 实现本地 Web 工作台（`media-vault serve`）：瀑布流网格预览图片与视频缩略图、全文搜索栏、标签/评分/模型筛选、详情抽屉（一键复制 Prompt、导出 Workflow JSON、复制原文件路径）、重复组对比视图（仅查看与标记，删除操作需显式二次确认且默认移入回收站或仅导出清理清单）。\n2. 补充 HTTP API 集成测试与端到端回归测试。\n3. 清理临时文件，完成最终构建打包、`README.md` 使用文档更新与 `HANDOFF.md` 收口（`DONE`）。"
+      "title": "仅保留 Windows 桌面端，彻底取消外部网页访问与启动回退",
+      "prompt": "用户反馈“我打开还是跳转网页了”，随后明确“直接不要网页端吧”。请在上一阶段双端版的现有代码上完成桌面专用版的实现、验证与正式打包。查看 HANDOFF.md 开头的最新要求，旧双端版仅供参考。上一个旧版默认实例已由主窗口安全退出。不要操作真实配置或真实素材，不要停止其他演示服务。主窗口会在你完成后负责在用户桌面打开正式程序。\n1. 双击和 desktop 只启动/恢复独立 Win32 + WebView2 窗口。去掉所有外部浏览器入口、跳转和回退（包括旧实例冲突、错误处理、配置、UI、后端动作、CLI 的 -web、-no-browser、serve 对外网页模式等）。保留扫描检索等离线 CLI。若遇到不兼容旧进程，给出明确中文处理提示，不能打开浏览器或自动杀掉未知进程。WebView2 无法初始化时显示可操作的原生提示并清理退出，不留下无窗口服务。\n2. 保留 Eagle 风格布局、目录树、多目录、视频、标注、去重、工作流导出、后台/恢复、窗口记忆和旧配置兼容。可复用内嵌前端与内部回环通信，但普通浏览器不能通过地址访问页面、媒体或 API。使用安全的进程内随机会话校验或等价隔离，不在 URL、日志、命令行或文件打印凭据。单实例唤醒可使用 Windows 进程间机制。不要将程序改成外部浏览器应用模式。用现有测试做回归，避免粗暴删测。\n3. 在隔离 LOCALAPPDATA 和合成素材下验证真实独立窗口启动、双开同窗、后台恢复、退出清理、旧实例不跳转、初始化失败不打开外部浏览器、旧启动参数不能启动网页、普通浏览器不能访问本机页面和 API。更新 README 和 ADR 等文档。运行全量检查、正式构建，使用 MEDIA_VAULT_TEST_EXE 指向正式 EXE 跑原生验收，按接力要求写 HANDOFF.md 和 check。保护用户工作树。验证不使用真实个人资料，不输出凭据。"
     }
   ]
 }
