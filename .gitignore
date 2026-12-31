@@ -49,6 +49,12 @@ thumbs/
 !testdata/**/*.mp4
 !testdata/**/*.json
 
+# Only the four reviewed project images belong in the public docs.
+!/docs/assets/branding/mv-hero-banner-zh.jpg
+!/docs/assets/branding/mv-hero-banner-en.jpg
+!/docs/assets/branding/mv-social-preview-zh.png
+!/docs/assets/branding/mv-social-preview-en.png
+
 # IDE & OS
 .DS_Store
 Thumbs.db
