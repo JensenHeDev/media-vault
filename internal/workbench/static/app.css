@@ -119,6 +119,9 @@ kbd { border: 1px solid #42434d; border-radius: 5px; width: 21px; text-align: ce
 #kinds { max-width: 100%; flex-wrap: wrap }
 .filters { gap: 10px; min-width: 0 }
 .filters label { position: relative; padding: 0; color: #ceced9; min-width: 0 }
+.durationCustom { display: flex; align-items: center; gap: 4px; min-height: 34px; padding: 0 4px 0 10px; background: var(--field); border-radius: 7px; }
+.durationCustom input { width: 72px; min-width: 0; padding: 0 4px; color: var(--text); background: transparent; border: 0; outline: none; }
+.durationCustom select { min-width: 64px; height: 30px; padding: 0 22px 0 4px; }
 .filters svg { position: absolute; left: 12px; width: 16px; pointer-events: none }
 .filters svg:last-child { left: auto; right: 10px; width: 14px }
 .filters .selected { background: var(--active); color: #e0d7ff; border-color: #70618d }
@@ -155,6 +158,7 @@ option { color: var(--text); background: var(--field) }
 .tile:hover .caption, .tile:focus-visible .caption, .tile:has(.fallback) .caption { opacity: 1 }
 .fallback { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; min-height: 120px; color: var(--muted) }
 .fallback svg { width: 26px; height: 26px }
+#durationError { color: #ffba93; margin: 0 0 12px; font-size: 14px }
 #status:not(:empty) { padding: 12vh 0; text-align: center; color: var(--muted) }
 #more, #moreGroups, .more { display: flex; margin: 24px auto }
 #thresholdBox { color: var(--muted); font-size: 14px }
@@ -166,7 +170,46 @@ h2 { font-size: 18px }
 h2 span { margin-left: 14px }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(258px, 100%), 1fr)); gap: 18px; margin-top: 16px }
 .candidate { border: 1px solid var(--line); background: var(--panel); border-radius: 12px; min-width: 0; overflow: hidden }
-.candidate:has(:checked) { border-color: var(--violet); background: #262335 }
+.candidate { display: flex; flex-direction: column; transition: border-color 150ms, background 150ms }
+.candidate:has(:checked) { border-color: var(--danger-line); background: #2c2023 }
+.candidate:has(:checked) .mark { color: var(--danger-text) }
+.candidate.keeper { border-color: #3e6457; background: #182724 }
+.keeper .mark { color: var(--kept); cursor: default }
+.keeper .mark input { cursor: pointer }
+.candidateActions { margin-top: auto; justify-content: space-between; flex-wrap: wrap; gap: 0 6px; padding-right: 10px }
+.keepChoice { font-size: 12px; gap: 5px; min-height: 36px }
+.keepChoice svg { width: 15px; height: 15px }
+.reviewActions { flex-wrap: wrap }
+#recommend, #multi[aria-pressed=true] { background: var(--active); color: var(--violet); border: 1px solid #5d507e }
+#recommend:hover:enabled, #multi[aria-pressed=true]:hover { background: #463963 }
+#savings { color: var(--text); font-size: 16px; font-weight: 550; white-space: normal }
+.actionDock {
+  position: relative; flex: none; gap: 10px 16px; flex-wrap: wrap; padding: 12px 14px;
+  margin: 8px var(--side) 14px; border-radius: 14px; border: 1px solid #494654; background: #222129;
+  box-shadow: 0 6px 22px #0004, inset 0 1px #ffffff0a; animation: reveal 160ms ease-out;
+}
+.actionDock strong { margin-right: auto; font-size: 14px; font-weight: 550; font-variant-numeric: tabular-nums }
+#markedBytes { color: var(--danger-text) }
+#wall .tile.picked { outline: 2px solid var(--violet); outline-offset: 2px }
+#wall .tile.picked:focus-visible { outline-color: white }
+#wall .tile.picked img { opacity: .78 }
+.quickPick, .quickPeek { display: none }
+body:has(#manage:not([hidden])) #wall .tile:not(.waiting) .quickPick {
+  display: grid; place-items: center; position: absolute; inset: 0 auto auto 0; width: 42px; height: 42px; z-index: 1;
+}
+.quickPick::before {
+  content: ''; width: 20px; height: 20px; border: 1.5px solid #ffffffe0; border-radius: 7px;
+  background: #10111485; box-shadow: 0 2px 6px #0006;
+}
+.quickPick:hover::before, .selecting .quickPick::before { background: #211d31ce; border-color: white }
+.picked .quickPick::before { background: var(--violet); border-color: var(--violet) }
+.picked .quickPick::after { content: ''; position: absolute; width: 5px; height: 10px; margin-top: -3px;
+  border: solid #211d31; border-width: 0 2px 2px 0; transform: rotate(45deg) }
+#wall .video { top: auto; bottom: 8px; left: 8px }
+#wall .video ~ .caption { padding-left: 88px }
+#wall.selecting .quickPeek { display: block; position: absolute; bottom: 7px; right: 7px; z-index: 1; font-size: 13px;
+  padding: 6px 10px; border-radius: 7px; background: #151419df }
+#wall.selecting .caption { display: none }
 .candidate .tile { display: flex; position: relative; width: 100%; aspect-ratio: 4/3; background: #09090b; border-radius: 0 }
 .candidate .tile:focus-visible { outline-offset: -3px }
 .candidate img { object-fit: contain }
@@ -273,6 +316,15 @@ textarea { margin: 7px 0 10px; resize: vertical }
 .management > .explain { margin-top: 14px }
 #preferences, .management footer { border-top: 1px solid var(--line); margin-top: 24px; padding-top: 22px }
 #preferences h3 { margin-bottom: 10px }
+#preferences .language { justify-content: space-between; flex-wrap: wrap; margin-bottom: 6px }
+#language { appearance: auto; background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: 7px; padding: 0 9px; max-width: 100%; min-width: 154px }
+#language:focus-visible { outline: 2px solid var(--violet) !important; outline-offset: 2px }
+:lang(en) .filters { flex-wrap: wrap }
+:lang(en) .filters label { flex: 0 1 auto; max-width: 100% }
+:lang(en) .filters select { max-width: min(210px, 70vw) }
+:lang(en) .management label { line-height: 1.45 }
+:lang(en) #preferences input { flex-shrink: 0 }
+:lang(en) .candidateActions, :lang(en) .folderActions { flex-wrap: wrap }
 #ignoreSettings { margin-top: 8px }
 #ignoreSettings summary { font-size: 14px; color: var(--violet); cursor: pointer; padding-block: 10px }
 #ruleCount { color: var(--muted); margin-left: 4px }
@@ -293,22 +345,80 @@ textarea { margin: 7px 0 10px; resize: vertical }
 #preferences label { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; font-size: 14px }
 #preferences input { margin: 0; width: 17px; height: 17px }
 .management footer { justify-content: space-between; flex-wrap: wrap }
-#deleteAsset { margin-left: auto; color: #ffb5ad }
-#deleteDialog { width: min(436px, 92vw); height: auto; margin: auto; padding: 24px; border: 1px solid var(--line); border-radius: 14px }
-#deleteDialog h2 { font-size: 18px }
-#deletePath { margin: 14px 0; max-height: 28vh; overflow: auto; overflow-wrap: anywhere; unicode-bidi: plaintext }
-#deleteDialog .folderActions { justify-content: end; margin-top: 20px; flex-wrap: wrap }
-#deleteDialog button, .trashRow button { min-height: 40px }
-#confirmDelete { background: #ffb5ad; color: #361211; border: 0; font-weight: 650 }
-#confirmDelete:hover { background: #ffcbc3 }
-#deleteError:not(:empty), #trashMessage:not(:empty) { margin-top: 14px; color: #ffcc85; font-size: 14px }
-#trashDialog { scroll-padding-block: 70px 20px }
-.trashRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 16px 0; border-bottom: 1px solid var(--line) }
-.trashRow strong { font-size: 15px }
-.trashRow .path { font-size: 13px; unicode-bidi: plaintext }
-#moveNotice { position: fixed; z-index: 6; bottom: 54px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 12px;
-  width: max-content; max-width: calc(100vw - 24px); padding: 8px 10px 8px 16px; border-radius: 10px;
-  background: var(--active); border: 1px solid #655a8b; box-shadow: 0 6px 24px #0006; font-size: 14px }
+/* Cleanup uses coral only for irreversible actions, violet for selection. */
+:root {
+  --danger: #ff988d;
+  --danger-ink: #351410;
+  --danger-line: #74443f;
+  --danger-fill: #382323;
+  --danger-text: #ffb4ac;
+  --kept: #92d9bd;
+}
+button.danger, #recommend {
+  font-weight: 650; border: 1px solid transparent; padding-inline: 16px; min-height: 38px;
+}
+button.danger {
+  color: var(--danger-ink); background: var(--danger);
+  box-shadow: inset 0 1px #ffffff47, 0 2px 5px #0002;
+}
+button.danger:hover:enabled { background: #ffada3 }
+button.danger:active:enabled { background: #f58073; box-shadow: none }
+button.dangerOutline, .drawerHead button.dangerOutline {
+  border: 1px solid var(--danger-line); background: #ff8c7f0a; color: var(--danger-text);
+}
+button.dangerOutline:hover:enabled, .drawerHead button.dangerOutline:hover:enabled {
+  background: var(--danger-fill); border-color: var(--danger); color: #ffd6d1;
+}
+#deleteAsset { margin-left: auto; padding-inline: 12px; min-height: 36px }
+#deleteDialog {
+  width: min(968px, 94vw); height: fit-content; max-height: 92dvh; overflow: auto; margin: auto; padding: 24px;
+  border: 1px solid #44434a; border-radius: 18px; box-shadow: 0 24px 90px #000a, inset 0 1px #ffffff08;
+}
+#deleteDialog[open] { animation: reveal 155ms ease-out }
+@keyframes reveal { from { transform: translateY(6px) scale(.985); opacity: .65 } }
+#deleteDialog::backdrop { background: #050509a8; backdrop-filter: blur(4px) }
+.confirmHead, .trashStats, .rowActions, #trashActions, #riskCheck, .reviewActions, .candidateActions, .actionDock {
+  display: flex; align-items: center; gap: 10px;
+}
+.confirmHead { gap: 14px; margin-bottom: 18px }
+#riskIcon {
+  flex: none; display: grid; place-items: center; width: 46px; height: 46px;
+  background: var(--danger-fill); color: var(--danger); border: 1px solid #573632; border-radius: 14px;
+}
+#riskIcon svg { width: 24px; height: 24px }
+#deleteDialog h2 { font-size: 19px; line-height: 1.35 }
+#deleteSize { margin-top: 4px; font-size: 14px; color: var(--danger-text); font-variant-numeric: tabular-nums }
+#deletePath {
+  padding: 12px 14px; margin: 10px 0; background: var(--base); border: 1px solid var(--line);
+  border-radius: 10px; overflow-wrap: anywhere; font-size: 13px; unicode-bidi: plaintext;
+}
+#deletePath { max-height: 18vh; overflow: auto }
+.keeperPath { color: var(--kept) }
+#deleteHelp { margin-block: 14px; font-size: 14px }
+#riskCheck { cursor: pointer; font-size: 14px; color: var(--danger-text); min-height: 36px }
+#riskCheck input, #trashDialog input { width: 17px; height: 17px; margin: 0; cursor: pointer }
+#cleanupProgress { width: 100%; height: 7px; display: block; margin-bottom: 8px }
+#progressText { color: var(--violet); font-size: 13px; font-variant-numeric: tabular-nums }
+#deleteDialog .folderActions { justify-content: end; margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--line); flex-wrap: wrap; gap: 10px }
+#deleteDialog button, #trashActions button { min-height: 38px }
+#cancelDelete { margin-right: auto; min-width: 70px }
+#confirmDelete { color: var(--text); background: var(--field) }
+#confirmDelete:hover:enabled { background: var(--line) }
+#deleteError:not(:empty), #trashMessage:not(:empty), .failure { margin-top: 12px; color: #ffcc85; font-size: 14px }
+#trashMessage:not(:empty) { color: var(--text) }
+#trashMessage.warning:not(:empty) { color: #ffcc85 }
+#trashDialog { scroll-padding-block: 140px 20px; width: min(1100px, 100vw) }
+.trashStats { justify-content: space-between; flex-wrap: wrap }
+.trashStats strong { display: block; font-size: 26px; line-height: 1.25; font-variant-numeric: tabular-nums }
+.trashStats span, #trashCount { color: var(--muted); font-size: 13px }
+#trashActions { position: sticky; top: 59px; z-index: 1; padding: 12px 0; background: var(--panel); flex-wrap: wrap; border-bottom: 1px solid var(--line) }
+#trashActions label { display: flex; gap: 8px; align-items: center; cursor: pointer; font-size: 14px }
+#trashCount { margin-right: auto }
+#moveNotice { flex: none; align-self: center; margin: 6px 0 10px; display: flex; align-items: center; gap: 12px; animation: reveal 155ms ease-out;
+  width: max-content; max-width: calc(100% - 24px); padding: 8px 10px 8px 16px; border-radius: 12px;
+  background: #25262e; border: 1px solid #484954; box-shadow: 0 8px 32px #0008; font-size: 14px }
+#moveNotice::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--kept); flex: none }
+#moveNotice.warning::before { background: var(--danger) }
 #moveResult { min-width: 0; overflow-wrap: anywhere }
 #confirmAction { width: min(396px, 90vw); padding: 24px; height: auto; margin: auto; border: 1px solid var(--line); border-radius: 14px }
 #confirmAction p { margin: 12px 0 24px; color: var(--muted); font-size: 14px; overflow-wrap: anywhere }
@@ -325,6 +435,11 @@ textarea { margin: 7px 0 10px; resize: vertical }
   kbd { display: none }
 }
 @container (max-width: 620px) {
+  .actionDock { gap: 6px 12px; margin: 5px 10px 10px; padding: 10px }
+  .actionDock strong { flex-basis: 100% }
+  .actionDock .danger { margin-left: auto }
+  .candidateActions { padding: 4px 8px 8px }
+  .candidateActions .mark, .candidateActions .keepChoice { padding: 5px 2px; min-height: 36px }
   .filters { order: 1; flex-basis: 100% }
   .filters label { flex: 1 }
   select { max-width: 100%; min-width: 0; width: 100%; padding: 0 23px 0 30px }
@@ -367,7 +482,118 @@ textarea { margin: 7px 0 10px; resize: vertical }
   .twist { width: 34px; min-height: 44px }
   .branch { padding-left: 35px }
 }
+@media (max-width: 500px) {
+  #deleteDialog { padding: 16px }
+  #deleteDialog .folderActions { gap: 8px }
+  #deleteDialog .folderActions button { flex: 1; padding-inline: 8px }
+  #cancelDelete { min-width: 54px }
+  #trashActions { top: 55px }
+}
+@container (max-width: 395px) {
+  .grid { grid-template-columns: 1fr }
+}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important }
   .tile:hover img, .tile:focus-visible img { transform: none }
+}
+
+/* Media review surfaces */
+.filterRow, .groupTools, .rule, .viewFoot, #viewActions, #moveThumbs, .planKeep, .proposed {
+  display: flex; gap: 10px; align-items: center;
+}
+.filterRow, .groupTools, .viewFoot, #viewActions { flex-wrap: wrap }
+.filterRow { margin-block: 12px; color: var(--muted); font-size: 13px }
+.filterRow select, #strategy select {
+  appearance: auto; padding: 0 10px; min-width: 0; max-width: 100%; border-radius: 7px;
+  background: var(--field); border: 1px solid var(--line); color: var(--text); height: 36px; font-size: 14px;
+}
+.filterRow select:focus-visible, #strategy select:focus-visible { outline: 2px solid var(--violet) !important }
+#ruleDir, #planDir, #trashDir { flex: 1 1 180px; max-width: min(100%, 400px) }
+#planNote { margin-left: auto }
+.visualGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr)); gap: 14px; padding: 4px }
+.visualMore { grid-column: 1/-1; justify-self: center }
+.mediaCard { position: relative; display: flex; flex-direction: column; overflow: hidden; min-width: 0;
+  border-radius: 12px; background: var(--field); border: 1px solid var(--line) }
+.mediaCard:has(:checked) { border-color: #9784db }
+.mediaCard.excluded { opacity: .57 }
+.mediaCard .rowActions { margin: auto 12px 12px; justify-content: space-between; flex-wrap: wrap }
+.cardBody { min-width: 0; padding: 12px; overflow-wrap: anywhere; font-size: 14px }
+.cardBody strong { display: block; text-overflow: ellipsis; white-space: nowrap; overflow: hidden }
+.cardBody small, .origin { display: block; color: var(--muted); font-size: 13px; margin-top: 4px }
+.origin { overflow-wrap: anywhere; color: #d5d4e4; unicode-bidi: plaintext }
+#trashList .origin, #deleteList .origin { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden }
+#trashList .cardBody strong { font-size: 14px }
+#trashList .mediaCard:has(:focus-visible) { outline: 2px solid var(--violet) }
+#strategyHint { margin-bottom: 12px }
+.cardBody .failure { color: var(--danger-text); margin: 0 0 5px }
+.thumb { position: relative; padding: 0; overflow: hidden; width: 100%; border-radius: 0; border: 0;
+  aspect-ratio: 16/10; background: #101114; flex: none; white-space: normal; cursor: zoom-in }
+.thumb:focus-visible { outline-offset: -3px }
+.thumb img { width: 100%; height: 100%; object-fit: contain }
+.thumb .fallback { min-height: 0; font-size: 13px; line-height: 1.4 }
+.clip { position: absolute; bottom: 8px; right: 8px; background: #101114e0; padding: 3px 7px;
+  color: white; font-size: 12px; border-radius: 5px; font-variant-numeric: tabular-nums }
+input.cornerCheck, #trashDialog input.cornerCheck { position: absolute; top: 11px; left: 11px; margin: 0;
+  cursor: pointer; width: 21px; height: 21px; border-radius: 5px; box-shadow: 0 0 0 4px #0006 }
+#deleteList { overflow: auto; max-height: 44dvh; overscroll-behavior: contain; margin: 10px -4px }
+#deleteList:empty { display: none }
+#deleteDialog.singlePlan { width: min(670px, 94vw) }
+.singlePlan #deleteList { grid-template-columns: 1fr }
+.singlePlan .mediaCard { flex-direction: row; align-items: center }
+.singlePlan .mediaCard > .thumb { width: 56%; height: min(33dvh, 292px); aspect-ratio: auto }
+.singlePlan .cardBody strong { white-space: normal }
+#deletePath { max-height: 10vh; margin: 0; padding: 0; background: transparent; border: 0; color: var(--muted) }
+.planKeep { margin-top: 10px; color: var(--kept); font-size: 12px; align-items: flex-start }
+.planKeep .thumb, #moveThumbs .thumb { width: 46px; height: 42px; border-radius: 5px }
+.planKeep .clip, #moveThumbs .clip, #moveThumbs:empty { display: none }
+#moveNotice { flex-wrap: wrap; max-width: calc(100% - 20px); justify-content: center }
+#moveThumbs { gap: 3px }
+#wholeGate { display: flex; gap: 10px; align-items: center; cursor: pointer; color: var(--danger-text);
+  font-size: 14px; padding: 10px; background: #382528; border-radius: 8px }
+#wholeGate input { width: 18px; height: 18px; flex: none }
+#deleteDialog .folderActions { position: sticky; bottom: -1px; z-index: 1; background: var(--panel); margin-top: 12px; padding-block: 14px 2px }
+#confirmDelete { color: var(--violet); border-color: #615387; background: var(--active) }
+#trashList { margin: 14px -4px }
+#trashDialog .drawerHead { z-index: 2 }
+#trashActions { gap: 8px }
+#trashActions label { min-height: 36px }
+#viewer { width: min(1160px, 96vw); height: min(920px, 94dvh); margin: auto; border-radius: 15px;
+  border: 1px solid var(--line); box-shadow: 0 30px 90px #000a }
+#viewer[open] { display: flex; flex-direction: column; animation: reveal 150ms ease-out }
+#viewStage { min-height: 130px; flex: 1; overflow: auto; background: #09090b; display: grid; place-items: center;
+  grid-template-rows: 100%; grid-template-columns: 100% }
+#viewStage img, #viewStage video { width: 100%; height: 100%; object-fit: contain }
+#viewStage img { cursor: zoom-in }
+#viewStage.actual img { width: auto; height: auto; cursor: zoom-out; place-self: start }
+#viewMeta { padding: 14px 20px 0; max-height: 18vh; overflow: auto; overflow-wrap: anywhere; font-size: 14px }
+#viewMeta p, #viewIndex { font-size: 13px; color: var(--muted) }
+.viewFoot { padding: 14px 20px; justify-content: center }
+#viewActions:empty { display: none }
+.groupTools h2 { margin-right: auto }
+.groupTools span { font-size: 14px }
+.group.whole { border-color: var(--danger-line) }
+.group.whole .groupTools .keeperPath { color: var(--danger-text) }
+.candidateActions { padding: 6px 12px; gap: 4px 10px }
+.candidateActions .mark { padding: 6px 0; cursor: pointer }
+.candidateInfo small { display: block; overflow-wrap: anywhere }
+#strategy { width: min(700px, 100vw) }
+#strategy .management > label { display: flex; gap: 10px; align-items: center; margin-top: 12px; flex-wrap: wrap; font-size: 14px }
+#strategy .management > label select { flex: 1 1 180px }
+.rule, .proposed { border-bottom: 1px solid var(--line); padding: 12px 0; font-size: 13px; overflow-wrap: anywhere }
+.rule span { flex: 1 }
+.proposed .thumb { width: 110px; border-radius: 8px }
+.proposed summary { cursor: pointer; color: var(--violet) }
+#strategyStats { margin: 20px 0 8px; font-size: 14px; color: var(--violet) }
+#applyStrategy { margin-top: 16px; min-height: 42px; position: sticky; bottom: 12px; box-shadow: 0 4px 20px #101114a0 }
+@media (max-width: 690px) {
+  .singlePlan .mediaCard { flex-direction: column; align-items: stretch }
+  .singlePlan .mediaCard > .thumb { width: 100%; height: 26dvh }
+  #deleteDialog .folderActions { flex-wrap: wrap }
+  #moveThumbs:not(:empty) { display: none }
+  #strategy .management { padding-inline: 14px }
+  .proposed .thumb { width: 80px }
+  #trashList, #deleteDialog:not(.singlePlan) #deleteList { grid-template-columns: repeat(auto-fit, minmax(min(152px, 100%), 1fr)); gap: 10px }
+  .cardBody { padding: 9px }
+  .mediaCard .rowActions { margin: auto 8px 10px; gap: 4px }
+  .mediaCard .rowActions button { font-size: 12px; padding: 0 4px; gap: 4px }
 }

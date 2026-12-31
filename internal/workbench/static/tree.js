@@ -1,3 +1,4 @@
+import { tr, locale, onLanguageChange, count as countLabel } from './i18n.js';
 import { $, icon, node, request } from './view.js';
 
 const tree = $('tree');
@@ -27,17 +28,17 @@ export function highlight(comparing) {
   }
 }
 
-const order = new Intl.Collator('zh-CN', { numeric: true });
+let order = new Intl.Collator(locale(), { numeric: true });
 function updateCount(pick, root, dir) {
   const stats = root.counts[dir];
   const folder = root.folder;
   const name = pick.querySelector('span').textContent;
-  const count = stats.total.toLocaleString();
+  const count = stats.total.toLocaleString(locale());
   pick.querySelector('small').textContent = count;
   const breakdown = stats.images == null ? '' :
-    ' · ' + stats.images.toLocaleString() + ' 张图片 · ' + stats.videos.toLocaleString() + ' 个视频';
-  pick.title = [folder || root.name, dir].filter(Boolean).join(' / ') + '\n' + count + ' 项' + breakdown;
-  pick.setAttribute('aria-label', name + '，' + count + ' 项' + breakdown);
+    ' · ' + countLabel('images', stats.images) + ' · ' + countLabel('videos', stats.videos);
+  pick.title = [folder || root.name, dir].filter(Boolean).join(' / ') + '\n' + countLabel('items', stats.total) + breakdown;
+  pick.setAttribute('aria-label', name + ', ' + countLabel('items', stats.total) + breakdown);
 }
 
 function branch(root, dir, descendants) {
@@ -49,7 +50,7 @@ function branch(root, dir, descendants) {
   const children = node('div', 'branches');
   const toggle = node('button', 'twist');
   toggle.append(icon('down'));
-  toggle.setAttribute('aria-label', '展开或折叠 ' + name);
+  toggle.setAttribute('aria-label', tr('expand') + name);
   const dirs = descendants.get(dir);
   toggle.hidden = !dirs;
   // Keep the initial DOM small even if the root has thousands of siblings.
@@ -58,7 +59,7 @@ function branch(root, dir, descendants) {
     for (let i = start; i < end; i++) fragment.append(branch(root, dirs[i], descendants));
     const first = fragment.querySelector('.branch');
     if (end < dirs.length) {
-      const more = node('button', 'moreDirs', '更多目录（剩余 ' + (dirs.length - end).toLocaleString() + '）');
+      const more = node('button', 'moreDirs', countLabel('moreFolders', dirs.length - end));
       more.onclick = () => {
         const next = Math.min(end + pageSize, dirs.length);
         shown.set(key, next);
@@ -160,12 +161,15 @@ function render() {
       restore = focused.matches('.twist') && !toggle.hidden ? toggle : match;
     }
   }
-  if (!list.length) fragment.append(node('p', 'emptyTree', '尚未添加文件夹'));
+  if (!list.length) fragment.append(node('p', 'emptyTree', tr('noRoots')));
   tree.replaceChildren(fragment);
   if (row) (restore || $('browse')).focus({ preventScroll: true });
   highlight(!$('duplicates').hidden);
 }
 
+export function libraryRoots() {
+  return sources.map(f => f.path.replaceAll('\\', '/').replace(/\/$/, ''));
+}
 export function setSources(folders) {
   sources = folders;
   folders.forEach((f, i) => {
@@ -192,7 +196,7 @@ export async function loadTree(onChoose) {
     render();
   } catch {
     if (ticket.signal.aborted) return false;
-    const retry = node('button', 'link', '目录读取失败，重试');
+    const retry = node('button', 'link', tr('retryTree'));
     retry.onclick = () => $('refresh').click();
     tree.replaceChildren(retry);
   }
@@ -207,3 +211,13 @@ tree.onkeydown = e => {
   e.preventDefault();
   choices[index + (e.key === 'ArrowUp' ? -1 : 1)]?.focus();
 };
+
+onLanguageChange(() => {
+  order = new Intl.Collator(locale(), { numeric: true });
+  if (roots) {
+    const top = tree.scrollTop;
+    rendered = [];
+    render();
+    tree.scrollTop = top;
+  }
+});

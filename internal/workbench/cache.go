@@ -8,10 +8,11 @@ import (
 // Only the last small report is retained. The busy channel also coalesces
 // concurrent duplicate requests. Its owner releases it before network writes.
 type reportCache struct {
-	busy      chan struct{}
-	revision  int64
-	threshold int
-	data      []byte
+	annotations int64
+	busy        chan struct{}
+	revision    int64
+	threshold   int
+	data        []byte
 }
 
 type thumbnail struct {

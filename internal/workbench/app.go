@@ -79,7 +79,7 @@ func (a *App) Handler(host string) http.Handler {
 	serve("/app.css", "app.css", "text/css; charset=utf-8")
 	serve("/mark.svg", "mark.svg", "image/svg+xml")
 	serve("/notices.txt", "notices.txt", "text/plain; charset=utf-8")
-	for _, file := range []string{"app.js", "view.js", "folders.js", "timing.js", "tree.js", "review.js", "trash.js"} {
+	for _, file := range []string{"app.js", "i18n.js", "locales/en.js", "locales/zh-CN.js", "view.js", "folders.js", "timing.js", "tree.js", "review.js", "trash.js", "selection.js", "visual.js", "strategy.js", "plan.js"} {
 		serve("/"+file, file, "text/javascript; charset=utf-8")
 	}
 	mux.HandleFunc("GET /api/library", a.library)
@@ -88,8 +88,13 @@ func (a *App) Handler(host string) http.Handler {
 	if a.manager != nil {
 		mux.HandleFunc("POST /api/folders", a.manage)
 		mux.HandleFunc("GET /api/trash", a.trashList)
+		mux.HandleFunc("GET /api/trash/preview", a.storedMedia)
+		mux.HandleFunc("GET /api/trash/media", a.storedMedia)
+		mux.HandleFunc("GET /api/trash/info", a.storedMedia)
+		mux.HandleFunc("GET /api/selection", a.search)
 		mux.HandleFunc("POST /api/trash", a.moveAsset)
 		mux.HandleFunc("POST /api/restore", a.moveAsset)
+		mux.HandleFunc("POST /api/cleanup", a.cleanup)
 	}
 	mux.HandleFunc("GET /api/assets", a.search)
 	mux.HandleFunc("GET /api/asset", a.inspect)
@@ -163,28 +168,49 @@ func (a *App) search(w http.ResponseWriter, r *http.Request) {
 	offset, o := number(r, "offset", 0, 0, 1<<31-1)
 	stars, s := number(r, "rating", 0, 0, 5)
 	kind := asset.Kind(q.Get("kind"))
+	maxDuration, maxDurationOK := number(r, "duration_max_ms", 0, 0, 365*24*60*60*1000)
+	minDuration, minDurationOK := number(r, "duration_min_ms", 0, 0, 365*24*60*60*1000)
+	durationFilter := q.Has("duration_max_ms") || q.Has("duration_min_ms")
 	dir := q.Get("dir")
 	if dir != "" && (!fs.ValidPath(dir) || dir == "." || strings.ContainsAny(dir, "\\\x00:") || (a.manager != nil && q.Get("folder") == "")) {
 		http.Error(w, "Invalid directory", http.StatusBadRequest)
 		return
 	}
 	sortBy := q.Get("sort")
-	if sortBy != "" && sortBy != "mtime" && sortBy != "size" && sortBy != "name" {
+	if sortBy != "" && sortBy != "mtime" && sortBy != "size" && sortBy != "name" && sortBy != "duration_asc" && sortBy != "duration_desc" {
 		http.Error(w, "Invalid sort", http.StatusBadRequest)
 		return
 	}
 	query := q.Get("q")
-	if !l || !o || !s || (kind != "" && kind != asset.Image && kind != asset.Video) ||
+	if !l || !o || !s || !maxDurationOK || !minDurationOK ||
+		(durationFilter && ((q.Has("duration_max_ms") && maxDuration < 1) || (q.Has("duration_min_ms") && minDuration < 1))) ||
+		(durationFilter && kind == asset.Image) || (kind != "" && kind != asset.Image && kind != asset.Video) ||
 		len(query) > 4096 || len(strings.Fields(query)) > 64 || strings.ContainsRune(query, 0) {
 		http.Error(w, "Invalid search", http.StatusBadRequest)
 		return
+	}
+	if durationFilter && kind == "" {
+		kind = asset.Video
 	}
 	filter := catalog.Filter{
 		Sort: sortBy, Directory: dir, Query: query, Tag: q.Get("tag"), Model: q.Get("model"), Kind: kind,
 		MinRating: stars, Offset: offset,
 	}
+	if q.Has("duration_min_ms") {
+		value := int64(minDuration)
+		filter.MinDurationMS = &value
+	}
+	if q.Has("duration_max_ms") {
+		value := int64(maxDuration)
+		filter.BeforeDurationMS = &value
+	}
 	if !basicFilters(&filter) {
 		http.Error(w, "Invalid file filter", http.StatusBadRequest)
+		return
+	}
+	if r.URL.Path == "/api/selection" {
+		filter.Offset = 0
+		a.freezeSelection(w, r, q.Get("folder"), filter)
 		return
 	}
 	page, err := a.page(r.Context(), q.Get("folder"), filter, limit)
@@ -237,7 +263,11 @@ func (a *App) duplicateJSON(r *http.Request, threshold int) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if c.data != nil && c.revision == revision && c.threshold == threshold {
+	var annotations int64
+	if a.manager != nil {
+		annotations = a.manager.annotations.Load()
+	}
+	if c.data != nil && c.revision == revision && c.annotations == annotations && c.threshold == threshold {
 		return c.data, nil
 	}
 	items, err := a.fingerprints(r.Context())
@@ -248,28 +278,50 @@ func (a *App) duplicateJSON(r *http.Request, threshold int) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	members := map[string]member{}
+	type versionedMember struct {
+		item
+		Tags []string `json:"tags,omitempty"`
+	}
+	members := map[string]versionedMember{}
 	for _, group := range report.Exact {
 		for _, p := range group.Paths {
-			members[p] = member{}
+			members[p] = versionedMember{}
 		}
 	}
 	for _, group := range report.Similar {
 		for _, p := range group.Paths {
-			members[p] = member{}
+			members[p] = versionedMember{}
 		}
 	}
 	for _, file := range items {
 		if _, ok := members[file.Path]; ok {
-			members[file.Path] = member{file.Kind, file.SHA256, file.Size}
+			members[file.Path] = versionedMember{item: summary(catalog.Record{Asset: file})}
 		}
+	}
+	if len(members) > 0 {
+		sources, release := a.sources()
+		for _, s := range sources {
+			err = s.store.ReviewMetadata(r.Context(), func(v catalog.Record) {
+				key := s.prefix + v.Path
+				if dst, ok := members[key]; ok && dst.Digest == v.SHA256 {
+					dst.Width, dst.Height, dst.Duration, dst.Poster = v.Width, v.Height, v.DurationMS, v.Thumbnail != ""
+					dst.Rating, dst.Tags = v.Rating, v.Tags
+					members[key] = dst
+				}
+			})
+			if err != nil {
+				release()
+				return nil, err
+			}
+		}
+		release()
 	}
 	data, err := json.Marshal(struct {
 		dedupe.Report
-		Members map[string]member `json:"members"`
+		Members map[string]versionedMember `json:"members"`
 	}{report, members})
 	if err == nil && len(data) <= 8<<20 {
-		c.revision, c.threshold, c.data = revision, threshold, data
+		c.revision, c.threshold, c.data, c.annotations = revision, threshold, data, annotations
 	}
 	return data, err
 }

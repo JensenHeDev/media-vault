@@ -1,11 +1,14 @@
+import { tr, locale, breakdown, bindDocument, onLanguageChange, count } from './i18n.js';
 import { $, request, icon, tile, clearTiles, reconcile, setActive, closeInspector, syncInspector, removeTile } from './view.js';
-import { loadGroups, invalidateGroups } from './review.js';
+import { loadGroups, invalidateGroups, reviewTarget } from './review.js';
+import { exitSelection, syncSelection, setSelectionQuery, forgetSelection } from './selection.js';
 import { initFolders, refreshFolders } from './folders.js';
 import { initTrash } from './trash.js';
 import { measureScreen } from './timing.js';
 
 import { scope, choose, highlight, loadTree } from './tree.js';
 
+bindDocument(document);
 const side = $('sidebar');
 const drawer = $('drawer');
 const narrow = matchMedia('(max-width: 960px)');
@@ -36,7 +39,11 @@ drawer.addEventListener('opened', () => panels(!narrow.matches && !side.hidden))
 drawer.addEventListener('closed', () => panels(!side.hidden));
 
 const wall = $('wall');
-const filters = [$('tags'), $('rating'), $('models')];
+const duration = $('duration');
+const durationCustom = $('durationCustom');
+const durationValue = $('durationValue');
+const durationUnit = $('durationUnit');
+const filters = [$('tags'), $('rating'), $('models'), duration];
 const query = $('query');
 let kind = '';
 let large = false;
@@ -47,6 +54,44 @@ let refreshLibrary = true;
 let lastFacets = 0;
 let lastBrowse;
 let hasMore = false;
+let loadedRange = 0;
+let customDurationMS = 0;
+
+function activeDurationMS() {
+  return duration.value === 'custom' ? customDurationMS : Number(duration.value) || 0;
+}
+
+// An invalid draft must not obscure the bound used by pagination and selection.
+function durationError(invalid) {
+  const hint = $('durationError');
+  hint.hidden = !invalid;
+  durationValue.setAttribute('aria-invalid', String(invalid));
+  hint.textContent = invalid ? tr('durationRange') + ' ' + (customDurationMS ?
+    tr('durationApplied', { n: customDurationMS / 1000 }) : tr('durationUnfiltered')) : '';
+}
+
+function showDurationCustom(show) {
+  durationError(false);
+  durationCustom.hidden = !show;
+  if (!show) {
+    customDurationMS = 0;
+    durationValue.value = '';
+  }
+}
+
+function applyCustomDuration() {
+  const value = Number(durationValue.value);
+  const unit = durationUnit.value === 'm' ? 60000 : 1000;
+  const ms = value * unit;
+  const invalid = !Number.isFinite(ms) || ms < 1 || ms > 365 * 24 * 60 * 60 * 1000;
+  durationError(invalid);
+  if (invalid) return false;
+  customDurationMS = Math.round(ms);
+  kind = 'video';
+  setActive($('kinds'), [...$('kinds').children].find(button => button.dataset.kind === 'video'));
+  browse();
+  return true;
+}
 
 for (const el of document.querySelectorAll('[data-icon]')) el.prepend(icon(el.dataset.icon));
 for (const label of document.querySelectorAll('.filters label')) label.append(icon('down'));
@@ -90,17 +135,17 @@ function describe(more) {
   const { images, videos } = scope.stats || facets;
   const totals = { '': images + videos, image: images, video: videos };
   const filtered = query.value.trim() || filters.some(el => el.selectedIndex > 0);
-  $('heading').textContent = scope.name || (filtered ? '搜索结果' : ({ image: '图片', video: '视频' }[kind] || '全部素材'));
+  $('heading').textContent = scope.name || (filtered ? tr('results') : ({ image: tr('image'), video: tr('video') }[kind] || tr('allMedia')));
   $('heading').title = [scope.folder, scope.dir].filter(Boolean).join(' / ');
   $('count').textContent = filtered || (scope.name && !scope.stats) ?
-    wall.childElementCount + (more ? '+' : '') + ' 项' : totals[kind].toLocaleString() + ' 项';
+    tr('items', { n: more ? wall.childElementCount.toLocaleString(locale()) + '+' : wall.childElementCount }) : count('items', totals[kind]);
   for (const button of $('kinds').children) {
     const badge = button.querySelector('small');
     badge.hidden = !scope.stats || !!filtered;
-    badge.textContent = badge.hidden ? '' : totals[button.dataset.kind].toLocaleString();
+    badge.textContent = badge.hidden ? '' : totals[button.dataset.kind].toLocaleString(locale());
   }
-  $('total').textContent = (facets.images + facets.videos).toLocaleString();
-  if ($('manage').hidden) $('inventory').textContent = facets.images + ' 张图片 · ' + facets.videos + ' 个视频';
+  $('total').textContent = (facets.images + facets.videos).toLocaleString(locale());
+  if ($('manage').hidden) $('inventory').textContent = breakdown(facets.images, facets.videos);
   $('reset').hidden = !filtered && !kind;
   for (const el of filters) el.parentElement.classList.toggle('selected', el.selectedIndex > 0);
 }
@@ -121,13 +166,18 @@ async function loadFacets(signal) {
 }
 
 async function loadPage(append = false, preserve = false, updates = null, firstPage = null) {
-  if (!append && !preserve) scroll.scrollTop = 0;
+  if (!append && !preserve) {
+    setSelectionQuery(null);
+    exitSelection();
+    loadedRange = 0;
+    scroll.scrollTop = 0;
+  }
   clearTimeout(timer);
   pending?.abort();
   pending = new AbortController();
   const { signal } = pending;
   if (!preserve) $('more').hidden = true;
-  if (!wall.childElementCount && !preserve) $('status').textContent = '正在读取索引…';
+  if (!wall.childElementCount && !preserve) $('status').textContent = tr('reading');
   try {
     if (refreshLibrary && !firstPage) await loadFacets(signal);
     if (signal.aborted) return;
@@ -135,7 +185,9 @@ async function loadPage(append = false, preserve = false, updates = null, firstP
       q: query.value.trim(), folder: scope.folder, dir: scope.dir, kind, tag: $('tags').value, model: $('models').value,
       sort: $('sort').value, rating: $('rating').value, offset: append ? wall.childElementCount : 0
     });
-    const partial = updates && wall.childElementCount && !query.value.trim() && !filters.some(el => el.selectedIndex > 0);
+    const durationMS = activeDurationMS();
+    if (durationMS) params.set('duration_max_ms', durationMS);
+    const partial = updates && !$('sort').value.startsWith('duration_') && wall.childElementCount && !query.value.trim() && !filters.some(el => el.selectedIndex > 0);
     let page = firstPage;
     if (partial) {
       const offsets = new Set();
@@ -154,7 +206,7 @@ async function loadPage(append = false, preserve = false, updates = null, firstP
       }
     } else if (!page) {
       page = await request('/api/assets?' + params, { signal });
-      while (preserve && page.more && page.items.length < wall.childElementCount) {
+      while (preserve && page.more && page.items.length < Math.max(loadedRange, wall.childElementCount)) {
         params.set('offset', page.items.length);
         const next = await request('/api/assets?' + params, { signal });
         if (!next.items.length) { page.more = false; break; }
@@ -179,8 +231,11 @@ async function loadPage(append = false, preserve = false, updates = null, firstP
         lead.fetchPriority = 'high';
         lead.src = lead.dataset.preview;
       }
-      $('heading').textContent = '全部素材';
+      $('heading').textContent = tr('allMedia');
     }
+    setSelectionQuery(params);
+    loadedRange = Math.max(loadedRange, wall.childElementCount);
+    syncSelection();
     layout();
     if (anchor?.isConnected) scroll.scrollTop += anchor.getBoundingClientRect().top - before;
     if (focus) [...wall.children].find(b => b.dataset.path === focus)?.focus({ preventScroll: true });
@@ -191,9 +246,7 @@ async function loadPage(append = false, preserve = false, updates = null, firstP
       if (signal.aborted) return;
     }
     describe(page.more);
-    $('status').textContent = wall.childElementCount ? '' : facets.images + facets.videos ?
-      '没有匹配的素材。试试其他关键词，或重置筛选。' : $('manage').classList.contains('busy') ?
-        '正在建立索引，发现的素材会陆续显示。' : '没有找到支持的素材，请在「管理目录」中查看扫描状态。';
+    showGalleryStatus();
   } catch (error) {
     if (signal.aborted) return;
     if (!append && !preserve) {
@@ -207,8 +260,14 @@ async function loadPage(append = false, preserve = false, updates = null, firstP
   }
 }
 
+function showGalleryStatus() {
+  $('status').textContent = wall.childElementCount ? '' : facets.images + facets.videos ?
+    tr('noMatches') : $('manage').classList.contains('busy') ? tr('finding') : tr('noMedia');
+}
+
 function switchView(compare, preserve = false, firstPage = null) {
   if (!preserve) {
+    exitSelection();
     closeInspector();
     if (narrow.matches) {
       const fromSide = side.contains(document.activeElement);
@@ -223,14 +282,15 @@ function switchView(compare, preserve = false, firstPage = null) {
   pending?.abort();
   $('gallery').hidden = compare;
   $('duplicates').hidden = !compare;
+  if (!compare) $('reviewBar').hidden = true;
   if (compare) {
-    $('heading').textContent = '重复对比';
+    $('heading').textContent = tr('compare');
     $('heading').title = $('count').textContent = '';
   }
   $('status').textContent = '';
   if (compare) {
     pending = new AbortController();
-    loadGroups(pending.signal);
+    loadGroups(pending.signal, preserve);
   } else {
     browse(false, preserve, null, firstPage);
   }
@@ -250,6 +310,7 @@ $('refresh').onclick = () => reload(!$('welcome').hidden);
 function resetFilters() {
   query.value = kind = '';
   filters.forEach(el => { el.selectedIndex = 0; });
+  showDurationCustom(false);
   setActive($('kinds'), $('kinds').firstElementChild);
 }
 $('reset').onclick = () => {
@@ -258,9 +319,36 @@ $('reset').onclick = () => {
 };
 $('more').onclick = () => browse(true);
 $('sort').onchange = () => browse();
-for (const el of filters) el.onchange = () => browse();
+for (const el of filters) if (el !== duration) el.onchange = () => browse();
+duration.onchange = () => {
+  if (duration.value === 'custom') {
+    showDurationCustom(true);
+    if (customDurationMS) {
+      durationUnit.value = 's';
+      durationValue.value = customDurationMS / 1000;
+      durationValue.select();
+    }
+    durationValue.focus();
+    return;
+  }
+  showDurationCustom(false);
+  customDurationMS = activeDurationMS();
+  if (duration.value) {
+    kind = 'video';
+    setActive($('kinds'), [...$('kinds').children].find(button => button.dataset.kind === 'video'));
+  }
+  browse();
+};
+// Keep the applied threshold while a new value is still being typed.
+durationValue.oninput = () => durationError(false);
+durationValue.onchange = applyCustomDuration;
+durationUnit.onchange = () => { if (duration.value === 'custom' && durationValue.value) applyCustomDuration(); };
 for (const button of $('kinds').children) {
   button.onclick = () => {
+    if (button.dataset.kind !== 'video' && duration.value) {
+      duration.value = '';
+      showDurationCustom(false);
+    }
     kind = button.dataset.kind;
     setActive($('kinds'), button);
     browse();
@@ -274,6 +362,8 @@ for (const button of $('density').children) {
   };
 }
 query.oninput = () => {
+  setSelectionQuery(null);
+  exitSelection();
   clearTimeout(timer);
   pending?.abort();
   $('more').hidden = true;
@@ -341,11 +431,13 @@ async function reload(empty, { tree = true, updates, active, finished, annotated
   if (tree && !(await loadTree(openDirectory))) return;
   if (folder && folder !== scope.folder && !wasComparing) closeInspector();
   if (empty) {
+    exitSelection();
+    loadedRange = 0;
     clearTimeout(timer);
     pending?.abort();
     closeInspector();
     choose();
-    $('heading').textContent = '素材库';
+    $('heading').textContent = tr('library');
     $('heading').title = $('count').textContent = '';
     clearTiles(wall);
     clearTiles($('groups'));
@@ -371,14 +463,33 @@ async function reload(empty, { tree = true, updates, active, finished, annotated
   if (lastBrowse !== previous || $('gallery').hidden) return;
   return browse(false, true, paths);
 }
-initTrash(async (path, deleted) => {
+initTrash(async (paths, deleted) => {
   // Invalidate outstanding pages and reports before the next folder poll.
   pending?.abort();
   clearTimeout(timer);
-  if (deleted && removeTile(wall, path)) layout();
-  invalidateGroups(path);
+  if (deleted && paths.length) {
+    const removed = new Set(paths);
+    for (const tile of [...wall.children]) {
+      if (removed.has(tile.dataset.path)) removeTile(tile);
+    }
+    layout();
+    if (!forgetSelection(paths)) exitSelection();
+    else syncSelection();
+  }
+  invalidateGroups(paths, !$('duplicates').hidden);
   refreshLibrary = true;
   // Force one full reconciliation, even if a poll already saw the commit.
   await refreshFolders();
+}, reviewTarget);
+onLanguageChange(() => {
+  if (!$('durationError').hidden) durationError(true);
+  if (!$('duplicates').hidden) $('heading').textContent = tr('compare');
+  else if (!$('welcome').hidden) $('heading').textContent = tr('library');
+  else if (facets) {
+    describe(hasMore);
+    showGalleryStatus();
+    syncSelection();
+    layout();
+  }
 });
 initFolders(reload);

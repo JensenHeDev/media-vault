@@ -58,10 +58,16 @@ type trashItem struct {
 	Size      int64  `json:"size"`
 	DeletedMS int64  `json:"deleted_ms"`
 	Pending   bool   `json:"pending,omitempty"`
+	Operation string `json:"operation,omitempty"`
+	Kind      string `json:"kind,omitempty"`
 }
 
 func trashSummary(f *folder, t catalog.TrashEntry) trashItem {
-	return trashItem{ID: t.ID, Folder: f.dir, Path: f.prefix + t.Path, Size: t.Size, DeletedMS: t.DeletedMS}
+	kind := "image"
+	if scanner.IsVideo(t.Path) {
+		kind = "video"
+	}
+	return trashItem{ID: t.ID, Folder: f.dir, Path: f.prefix + t.Path, Size: t.Size, DeletedMS: t.DeletedMS, Kind: kind}
 }
 
 func (a *App) trashList(w http.ResponseWriter, r *http.Request) {
@@ -91,6 +97,7 @@ func (a *App) trashList(w http.ResponseWriter, r *http.Request) {
 			for _, t := range pending {
 				row := trashSummary(f, t)
 				row.Pending = true
+				row.Operation = t.State
 				items = append(items, row)
 			}
 		}
@@ -114,11 +121,13 @@ type restoreRequest struct {
 }
 
 var (
-	errMoveBusy      = errors.New("scan or move in progress")
-	errMoveIgnored   = errors.New("ignored by current preferences")
-	errMoveVolume    = errors.New("unsupported media volume")
-	errMovePending   = errors.New("index recovery required")
-	errRestoreParent = errors.New("original parent missing")
+	errVerifiedMissing = errors.New("verified parent but no file")
+	errKeep            = errors.New("no verified copy to keep")
+	errMoveBusy        = errors.New("scan or move in progress")
+	errMoveIgnored     = errors.New("ignored by current preferences")
+	errMoveVolume      = errors.New("unsupported media volume")
+	errMovePending     = errors.New("index recovery required")
+	errRestoreParent   = errors.New("original parent missing")
 )
 
 func (a *App) moveAsset(w http.ResponseWriter, r *http.Request) {
@@ -211,43 +220,64 @@ func (a *App) move(ctx context.Context, del deleteRequest, mtime int64, restore 
 	defer cancel()
 	stop := context.AfterFunc(m.ctx, cancel)
 	defer stop()
+	return a.changeFile(ctx, f, del, mtime, restore, false, rules)
+}
+
+func (a *App) changeFile(ctx context.Context, f *folder, del deleteRequest, mtime int64, restore restoreRequest, permanent bool, rules []string) (trashItem, error) {
+	m := a.manager
 	t, err := f.moveTarget(ctx, del, mtime, restore)
 	if err != nil {
 		return trashItem{}, err
 	}
-	if scanner.Ignored(t.Path, rules) {
+	if !(permanent && restore.ID != "") && scanner.Ignored(t.Path, rules) {
 		return trashItem{}, errMoveIgnored
 	}
 	var p pinnedMove
 	defer p.close()
 	restoring := restore.ID != ""
-	if err := p.pin(ctx, f.dir, &t, restoring, true); err != nil {
+	if permanent {
+		t.State = "erase"
+		if restoring {
+			t.State = "purge"
+		}
+	}
+	if err := p.pin(ctx, f.dir, &t, restoring, !permanent); err != nil {
 		return trashItem{}, err
 	}
 	// Hashing holds no manager or DB lock. From the intent through commit
 	// block new reads/edits and publish one coherent inventory revision.
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if err := f.store.PrepareMove(ctx, t); err != nil {
+	if f.repair {
+		return trashItem{}, errMovePending
+	}
+	prepare, resolve, perform := f.store.PrepareMove, f.store.ResolveMove, p.rename
+	if permanent {
+		prepare, resolve, perform = f.store.PreparePurge, f.store.ResolvePurge, p.erase
+	}
+	if err := prepare(ctx, t); err != nil {
 		return trashItem{}, err
 	}
 	moved := false
-	count, err := f.store.ResolveMove(context.Background(), t, true, func() error {
+	count, err := resolve(context.Background(), t, true, func() error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		err := p.rename()
-		moved = err == nil
+		err := perform()
+		moved = err == nil || p.disposed
 		return err
 	})
 	if err != nil {
 		if !moved {
-			if _, rollback := f.store.ResolveMove(context.Background(), t, false, nil); rollback == nil {
+			if _, rollback := resolve(context.Background(), t, false, nil); rollback == nil {
 				return trashItem{}, err
 			}
 		}
 		f.repair = true
 		return trashItem{}, errMovePending
+	}
+	if t.State == "purge" {
+		return trashSummary(f, t), nil
 	}
 	f.status.Count = count
 	m.advance(true, nil)
@@ -268,6 +298,26 @@ func (m *manager) recoverMoves(ctx context.Context, f *folder) error {
 	}
 	for _, t := range pending {
 		var p pinnedMove
+		if t.State == "erase" || t.State == "purge" {
+			err := p.pin(ctx, f.dir, &t, t.State == "purge", false)
+			gone := errors.Is(err, errVerifiedMissing)
+			if err != nil && !gone {
+				p.close()
+				return err
+			}
+			m.mu.Lock()
+			count, err := f.store.ResolvePurge(ctx, t, gone, nil)
+			if err == nil && gone && t.State == "erase" {
+				f.status.Count = count
+				m.advance(true, nil)
+			}
+			m.mu.Unlock()
+			p.close()
+			if err != nil {
+				return err
+			}
+			continue
+		}
 		inTrash := p.pin(ctx, f.dir, &t, true, false) == nil
 		if !inTrash {
 			p.close()

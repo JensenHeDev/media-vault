@@ -91,7 +91,7 @@ func TestLegacyProfileDropsBrowserPreferenceOnSave(t *testing.T) {
 	}
 	f, _ := desktopFixture(t, home, nil)
 	state := f.waitFolders(t, "ready")
-	if state.Preferences.Startup || state.Preferences.Watch || !slices.Equal(state.Preferences.Ignore, defaultIgnore()) || state.Folders[0].Count != 1 {
+	if state.Preferences.Language != "zh-CN" || state.Preferences.Startup || state.Preferences.Watch || !slices.Equal(state.Preferences.Ignore, defaultIgnore()) || state.Folders[0].Count != 1 {
 		t.Fatal("legacy settings or media lost")
 	}
 	if got, err := os.ReadFile(file); err != nil || !bytes.Equal(data, got) {
@@ -101,6 +101,28 @@ func TestLegacyProfileDropsBrowserPreferenceOnSave(t *testing.T) {
 	saved, err := os.ReadFile(file)
 	if err != nil || strings.Contains(body.String(), "browser") || bytes.Contains(saved, []byte(`"browser"`)) {
 		t.Fatal("retired setting survived save")
+	}
+}
+
+func TestLanguagePreference(t *testing.T) {
+	home := t.TempDir()
+	f, closeApp := desktopFixture(t, home, nil)
+	first := f.waitFolders(t)
+	if first.Preferences.Language != "system" {
+		t.Fatal("new profile should follow system")
+	}
+	for _, lang := range []string{"zh-CN", "system", "en"} {
+		pref := decode[folderList](t, f.call(t, 200, "POST", "/api/folders", `{"action":"preferences","preferences":{"language":"`+lang+`","watch":true,"startup":true}}`))
+		if pref.Preferences.Language != lang || pref.Version != first.Version || !slices.Equal(pref.Preferences.Ignore, first.Preferences.Ignore) {
+			t.Fatal("language changed library or rules")
+		}
+	}
+	f.call(t, 400, "POST", "/api/folders", `{"action":"preferences","preferences":{"language":"fr"}}`)
+	f.call(t, 200, "POST", "/api/folders", `{"action":"preferences","preferences":{"watch":true}}`)
+	closeApp()
+	reopened, _ := desktopFixture(t, home, nil)
+	if p := reopened.waitFolders(t).Preferences; p.Language != "en" || !p.Watch || p.Startup {
+		t.Fatal("language lost after update or restart")
 	}
 }
 

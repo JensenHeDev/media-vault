@@ -1,3 +1,4 @@
+import { tr, locale, onLanguageChange } from './i18n.js';
 import { $ } from './view.js';
 
 const wall = $('wall');
@@ -13,13 +14,13 @@ let measuring = false;
 function duration(ms) {
   if (ms < 1) return '<1 ms';
   if (ms < 1000) return Math.round(ms) + ' ms';
-  if (ms < 60000) return (ms / 1000).toFixed(2) + ' 秒';
-  return Math.floor(ms / 60000) + ' 分 ' + Math.floor(ms / 1000) % 60 + ' 秒';
+  if (ms < 60000) return (ms / 1000).toFixed(2) + tr('sec');
+  return Math.floor(ms / 60000) + tr('min') + Math.floor(ms / 1000) % 60 + tr('sec');
 }
 
 function speed(rate) {
-  if (rate > 0 && rate < 0.01) return '<0.01 项/秒';
-  return rate.toLocaleString('zh-CN', { maximumFractionDigits: rate < 10 ? 2 : 0 }) + ' 项/秒';
+  if (rate > 0 && rate < 0.01) return tr('verySlow');
+  return rate.toLocaleString(locale(), { maximumFractionDigits: rate < 10 ? 2 : 0 }) + tr('perSecond');
 }
 
 function show(el, text) {
@@ -31,11 +32,11 @@ function show(el, text) {
 }
 
 function showScreen() {
-  const grid = gridMS == null ? '' : '首屏 ' + duration(gridMS);
-  const preview = previewMS == null ? '' : '首张预览 ' + duration(previewMS);
+  const grid = gridMS == null ? '' : tr('firstGrid') + duration(gridMS);
+  const preview = previewMS == null ? '' : tr('firstPreview') + duration(previewMS);
   show(screen, grid);
   const text = [grid, preview].filter(Boolean).join(' · ');
-  show(details, text && (fromAdd ? '首次添加后 · ' : '本次启动 · ') + text);
+  show(details, text && (fromAdd ? tr('added') : tr('started')) + text);
   screen.title = details.textContent;
 }
 
@@ -84,12 +85,12 @@ document.addEventListener('close', measureScreen, true);
 export function folderTiming(f) {
   const t = f.timing;
   if (!t || f.state === 'queued') return '';
-  if (f.state === 'error' || f.state === 'offline') return '本次中止 · ' + duration(t.elapsed_ms);
-  const parts = ['扫描 ' + duration(t.elapsed_ms), '平均 ' + speed(t.rate)];
-  if (t.first_batch_ms) parts.push('首批 ' + duration(t.first_batch_ms));
+  if (f.state === 'error' || f.state === 'offline') return tr('stopped') + duration(t.elapsed_ms);
+  const parts = [tr('scanPrefix') + duration(t.elapsed_ms), tr('average') + speed(t.rate)];
+  if (t.first_batch_ms) parts.push(tr('firstBatch') + duration(t.first_batch_ms));
   if (t.discovery_ms != null) {
-    parts.push('发现 ' + duration(t.discovery_ms) + '（' + speed(t.discovery_rate) + '）');
-    if (f.total) parts.push('补全 ' + duration(Math.max(0, t.elapsed_ms - t.discovery_ms)));
+    parts.push(tr('discovery') + duration(t.discovery_ms) + ' (' + speed(t.discovery_rate) + ')');
+    if (f.total) parts.push(tr('analysis') + duration(Math.max(0, t.elapsed_ms - t.discovery_ms)));
   }
   return parts.join(' · ');
 }
@@ -109,11 +110,13 @@ export function updateTimings(data, addStart) {
   const latest = measured.reduce((last, f) => (!last || f.timing.finished_ms > last.timing.finished_ms) ? f : last, null);
   const focus = active[0] || latest;
   if (!focus || active.length > 1) {
-    show(summary, active.length > 1 ? active.length + ' 个目录扫描中' : '');
+    show(summary, active.length > 1 ? active.length + tr('scanningDirs') : '');
     summary.title = '';
     return;
   }
-  const label = data.folders.length === 1 ? '扫描' : active.length ? '当前目录扫描' : '最近单库扫描';
+  const label = data.folders.length === 1 ? tr('scan') : active.length ? tr('activeScan') : tr('lastScan');
   show(summary, label + ' ' + duration(focus.timing.elapsed_ms) + ' · ' + speed(focus.timing.rate));
   summary.title = folderTiming(focus);
 }
+
+onLanguageChange(showScreen);

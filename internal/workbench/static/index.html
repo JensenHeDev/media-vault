@@ -3,16 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Media Vault · 本地媒体库</title>
+  <title data-i18n="title">Media Vault · 本地媒体库</title>
   <link rel="icon" href="/mark.svg">
   <link rel="stylesheet" href="/app.css">
   <script src="/app.js" type="module"></script>
+  <link rel="modulepreload" href="/i18n.js">
   <link rel="modulepreload" href="/view.js">
   <link rel="modulepreload" href="/folders.js">
   <link rel="modulepreload" href="/timing.js">
   <link rel="modulepreload" href="/tree.js">
   <link rel="modulepreload" href="/review.js">
   <link rel="modulepreload" href="/trash.js">
+  <link rel="modulepreload" href="/selection.js">
+  <link rel="modulepreload" href="/visual.js">
+  <link rel="modulepreload" href="/strategy.js">
+  <link rel="modulepreload" href="/plan.js">
 </head>
 <body>
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -36,36 +41,39 @@
     <symbol id="large" viewBox="0 0 24 24"><path stroke-width="6" d="M4 7h5m6 0h5M4 17h5m6 0h5"/></symbol>
     <symbol id="sidebarIcon" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M9 4v16"/></symbol>
     <symbol id="settings" viewBox="0 0 24 24"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></symbol>
+    <symbol id="tickBox" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5"/><path d="m7.5 12 3 3 6-6"/></symbol>
+    <symbol id="shieldCheck" viewBox="0 0 24 24"><path d="m12 2 8 3v6q0 7-8 11-8-4-8-11V5zM8 11l3 3 5-5"/></symbol>
+    <symbol id="eraseIcon" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 11l4 5m0-5-4 5"/></symbol>
     <symbol id="bin" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></symbol>
     <symbol id="undo" viewBox="0 0 24 24"><path d="M9 5 3 11l6 6M3 11h11a6 6 0 0 1 6 6v2"/></symbol>
     <symbol id="hide" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 20h16"/></symbol>
   </svg>
   <div id="workspace">
   <div id="shade" hidden></div>
-  <aside id="sidebar" aria-label="素材导航">
+  <aside id="sidebar" aria-label="素材导航" data-i18n-aria-label="nav">
     <div class="brand"><img src="/mark.svg" alt="" width="31" height="31">Media Vault
-      <button id="closeSide" class="icon" data-icon="close" aria-label="关闭侧栏"></button>
+      <button id="closeSide" class="icon" data-icon="close" aria-label="关闭侧栏" data-i18n-aria-label="closeSide"></button>
     </div>
-    <nav aria-label="工作台" hidden>
-      <button id="browse" aria-pressed="true" data-icon="library">全部素材 <span id="total"></span></button>
-      <button id="compare" aria-pressed="false" data-icon="stack">重复对比</button>
+    <nav aria-label="工作台" data-i18n-aria-label="workspace" hidden>
+      <button id="browse" aria-pressed="true" data-icon="library" data-i18n="allMedia">全部素材 <span id="total"></span></button>
+      <button id="compare" aria-pressed="false" data-icon="stack" data-i18n="compare">重复对比</button>
     </nav>
-    <div id="treeTitle">媒体目录<button id="quickAdd" class="icon" hidden data-icon="plus" aria-label="添加文件夹" title="添加文件夹"></button></div>
-    <div id="tree" aria-label="已收录的目录"></div>
+    <div id="treeTitle" data-i18n="folders">媒体目录<button id="quickAdd" class="icon" hidden data-icon="plus" aria-label="添加文件夹" data-i18n-aria-label="addFolder" title="添加文件夹" data-i18n-title="addFolder"></button></div>
+    <div id="tree" aria-label="已收录的目录" data-i18n-aria-label="indexedFolders"></div>
     <div id="utilities">
-      <button id="recent" data-icon="bin" hidden>最近删除</button>
-      <button id="manage" data-icon="settings" hidden>管理目录</button>
+      <button id="recent" data-icon="bin" hidden data-i18n="trash">最近删除</button>
+      <button id="manage" data-icon="settings" hidden data-i18n="manage">目录与设置</button>
     </div>
   </aside>
   <main>
     <header class="top">
-      <button class="icon" id="toggleSide" data-icon="sidebarIcon" aria-controls="sidebar" aria-label="切换侧栏" title="切换侧栏"></button>
-      <div class="heading"><h1 id="heading">素材库</h1><span id="count"></span></div>
+      <button class="icon" id="toggleSide" data-icon="sidebarIcon" aria-controls="sidebar" aria-label="切换侧栏" data-i18n-aria-label="toggleSide" title="切换侧栏" data-i18n-title="toggleSide"></button>
+      <div class="heading"><h1 id="heading" data-i18n="library">素材库</h1><span id="count"></span></div>
       <label id="searchBox" class="search" data-icon="search" hidden>
-        <input type="search" id="query" maxlength="4096" aria-label="全文搜索" title="可组合文件名、提示词、标签、工作流与 size:&gt;10MB 或 date:2026-01-01" placeholder="搜索文件名、提示词、标签或工作流">
+        <input type="search" id="query" maxlength="4096" aria-label="全文搜索" data-i18n-aria-label="search" title="可组合文件名、提示词、标签、工作流与 size:&gt;10MB 或 date:2026-01-01" data-i18n-title="searchHelp" placeholder="搜索文件名、提示词、标签或工作流" data-i18n-placeholder="searchHint">
         <kbd>/</kbd>
       </label>
-      <button class="icon" id="refresh" data-icon="sync" title="刷新索引视图" aria-label="刷新索引视图"></button>
+      <button class="icon" id="refresh" data-icon="sync" title="刷新索引视图" data-i18n-title="refresh" aria-label="刷新索引视图" data-i18n-aria-label="refresh"></button>
     </header>
     <div id="scroll">
     <section id="welcome" hidden aria-labelledby="welcomeTitle">
@@ -86,159 +94,257 @@
         <path fill="#beaafa" d="M19 82q-2-11 10-11h150q12 0 10 11l-2 9H21Z"/>
         <rect fill="#ddd0ff" x="83" y="99" width="42" height="6" rx="3"/>
       </svg>
-      <h1 id="welcomeTitle">添加第一个媒体文件夹</h1>
-      <p>选择存放图片或视频的目录，自动收录所有子文件夹。<br>可以跨硬盘添加，扫描不会移动原文件。</p>
-      <button id="firstFolder" class="primary" data-icon="plus">选择文件夹</button>
-      <button id="firstPath" class="link">输入文件夹路径</button>
+      <h1 id="welcomeTitle" data-i18n="welcome">添加第一个媒体文件夹</h1>
+      <p><span data-i18n="welcomeOne">选择存放图片或视频的目录，自动收录所有子文件夹。</span><br><span data-i18n="welcomeTwo">可以跨硬盘添加，扫描不会移动原文件。</span></p>
+      <button id="firstFolder" class="primary" data-icon="plus" data-i18n="pick">选择文件夹</button>
+      <button id="firstPath" class="link" data-i18n="enterPath">输入文件夹路径</button>
       <p id="welcomeMessage" role="status"></p>
     </section>
     <section id="gallery" hidden aria-labelledby="heading">
       <div class="toolbar">
-        <div class="segment" id="kinds" role="group" aria-label="素材类型">
-          <button data-kind="" aria-pressed="true">全部<small hidden></small></button>
-          <button data-kind="image" aria-pressed="false">图片<small hidden></small></button>
-          <button data-kind="video" aria-pressed="false">视频<small hidden></small></button>
+        <div class="segment" id="kinds" role="group" aria-label="素材类型" data-i18n-aria-label="kind">
+          <button data-kind="" aria-pressed="true" data-i18n="all">全部<small hidden></small></button>
+          <button data-kind="image" aria-pressed="false" data-i18n="image">图片<small hidden></small></button>
+          <button data-kind="video" aria-pressed="false" data-i18n="video">视频<small hidden></small></button>
         </div>
         <div class="filters">
-          <label data-icon="tag"><select id="tags" aria-label="标签"><option value="">标签</option></select></label>
-          <label data-icon="star"><select id="rating" aria-label="最低评分">
-            <option value="0">评分</option><option value="5">5 星</option><option value="4">4 星以上</option>
-            <option value="3">3 星以上</option><option value="2">2 星以上</option><option value="1">已评分</option>
+          <label data-icon="tag"><select id="tags" aria-label="标签" data-i18n-aria-label="tags"><option value="" data-i18n="tags">标签</option></select></label>
+          <label data-icon="star"><select id="rating" aria-label="最低评分" data-i18n-aria-label="minRating">
+            <option value="0" data-i18n="rating">评分</option><option value="5" data-i18n="five">5 星</option><option value="4" data-i18n="four">4 星以上</option>
+            <option value="3" data-i18n="three">3 星以上</option><option value="2" data-i18n="two">2 星以上</option><option value="1" data-i18n="rated">已评分</option>
           </select></label>
-          <label data-icon="model"><select id="models" aria-label="模型"><option value="">模型</option></select></label>
+          <label data-icon="model"><select id="models" aria-label="模型" data-i18n-aria-label="model"><option value="" data-i18n="model">模型</option></select></label>
+          <label data-icon="clock"><select id="duration" aria-label="视频时长" data-i18n-aria-label="videoDuration">
+            <option value="" data-i18n="videoDuration">视频时长</option><option value="1000" data-i18n="under1">小于 1 秒</option>
+            <option value="3000" data-i18n="under3">小于 3 秒</option><option value="5000" data-i18n="under5">小于 5 秒</option>
+            <option value="10000" data-i18n="under10">小于 10 秒</option><option value="30000" data-i18n="under30">小于 30 秒</option>
+            <option value="60000" data-i18n="underMinute">小于 1 分钟</option><option value="custom" data-i18n="custom">自定义小于…</option>
+          </select></label>
+          <div id="durationCustom" class="durationCustom" hidden>
+            <input id="durationValue" aria-describedby="durationError" type="number" min="0" step="any" inputmode="decimal" aria-label="自定义时长数值" data-i18n-aria-label="durationInput" placeholder="数值" data-i18n-placeholder="value">
+            <select id="durationUnit" aria-label="自定义时长单位" data-i18n-aria-label="unit"><option value="s" data-i18n="seconds">秒</option><option value="m" data-i18n="minutes">分钟</option></select>
+          </div>
         </div>
         <div class="filters ordering">
-          <label data-icon="sortIcon"><select id="sort" aria-label="素材排序">
-            <option value="">默认排序</option><option value="mtime">最近修改</option>
-            <option value="size">文件最大</option><option value="name">文件名</option>
+          <label data-icon="sortIcon"><select id="sort" aria-label="素材排序" data-i18n-aria-label="sort">
+            <option value="" data-i18n="defaultOrder">默认排序</option><option value="mtime" data-i18n="recentOrder">最近修改</option>
+            <option value="size" data-i18n="largest">文件最大</option><option value="duration_asc" data-i18n="shortest">时长最短</option>
+            <option value="duration_desc" data-i18n="longest">时长最长</option><option value="name" data-i18n="fileName">文件名</option>
           </select></label>
         </div>
-        <button class="link" hidden id="reset">重置</button>
-        <div class="segment" id="density" role="group" aria-label="缩略图大小">
-          <button class="icon" data-icon="large" title="大图" aria-label="大图" aria-pressed="false"></button>
-          <button class="icon" data-icon="dense" title="紧凑" aria-label="紧凑" aria-pressed="true"></button>
+        <button class="link" hidden id="reset" data-i18n="reset">重置</button>
+        <button id="multi" data-icon="tickBox" aria-pressed="false" title="多选素材 (Ctrl 点选，Shift 连选)" data-i18n-title="multiHelp" data-i18n="multi">批量选择</button>
+        <div class="segment" id="density" role="group" aria-label="缩略图大小" data-i18n-aria-label="density">
+          <button class="icon" data-icon="large" title="大图" data-i18n-title="large" aria-label="大图" data-i18n-aria-label="large" aria-pressed="false"></button>
+          <button class="icon" data-icon="dense" title="紧凑" data-i18n-title="compact" aria-label="紧凑" data-i18n-aria-label="compact" aria-pressed="true"></button>
         </div>
       </div>
-      <div id="wall" aria-label="预览网格"></div>
-      <button hidden id="more">加载更多</button>
+      <p id="durationError" role="status" hidden></p>
+      <div id="wall" aria-label="预览网格" data-i18n-aria-label="grid"></div>
+      <button hidden id="more" data-i18n="more">加载更多</button>
     </section>
     <section id="duplicates" hidden aria-labelledby="heading">
       <div class="headline">
         <span id="savings"></span>
-        <button class="primary" id="export" data-icon="save" disabled>导出清理清单 <span id="marked">0</span></button>
+        <div class="reviewActions">
+          <button id="export" data-icon="save" disabled data-i18n="export">导出清单</button>
+          <button id="undoStrategy" hidden data-i18n="undoMarks">撤销批量标记</button>
+          <button id="recommend" data-icon="tickBox" disabled data-i18n="recommend">批量标记冗余副本</button>
+        </div>
       </div>
       <div class="toolbar">
-        <div class="segment" id="modes" role="group" aria-label="对比方式">
-          <button id="exact" aria-pressed="true">完全相同</button>
-          <button id="similar" aria-pressed="false">视觉相似</button>
+        <div class="segment" id="modes" role="group" aria-label="对比方式" data-i18n-aria-label="mode">
+          <button id="exact" aria-pressed="true" data-i18n="exact">完全相同</button>
+          <button id="similar" aria-pressed="false" data-i18n="similar">视觉相似</button>
         </div>
-        <label id="thresholdBox" hidden>汉明距离上限 <input id="threshold" type="number" min="0" max="64" value="6"></label>
-        <button class="link" id="unmark" hidden>清空标记</button>
+        <label id="thresholdBox" hidden data-i18n="threshold">汉明距离上限 <input id="threshold" type="number" min="0" max="64" value="6"></label>
+      </div>
+      <div class="filterRow">
+        <select id="groupFilter" aria-label="筛选分组" data-i18n-aria-label="groupFilter">
+          <option value="" data-i18n="allGroups">全部分组</option><option value="marked" data-i18n="marked">已标记</option><option value="pending" data-i18n="manualReview">待人工处理</option>
+          <option value="cross" data-i18n="cross">跨目录重复</option><option value="whole" data-i18n="wholeGroups">整组待清理</option>
+        </select>
+        <span id="groupCount"></span>
       </div>
       <p id="notice"></p>
       <div id="groups"></div>
-      <button hidden id="moreGroups">更多分组</button>
+      <button hidden id="moreGroups" data-i18n="moreGroups">更多分组</button>
     </section>
     <div id="status" role="status"></div>
+    </div>
+    <div id="moveNotice" hidden>
+      <div id="moveThumbs"></div><span id="moveResult" role="status"></span>
+      <button class="link" id="seeRecent" hidden data-i18n="seeTrash">查看最近删除</button>
+      <button class="link" id="undoDelete" data-icon="undo" data-i18n="undo">撤销</button>
+      <button class="icon" id="dismissMove" aria-label="关闭提示" data-i18n-aria-label="dismiss" data-icon="close"></button>
+    </div>
+    <div id="batchBar" class="actionDock" hidden>
+      <strong id="batchCount" role="status"></strong>
+      <button id="selectLoaded" class="link" data-i18n="selectLoaded">全选已加载</button>
+      <button id="selectMatches" class="link" data-i18n="selectMatches">选择全部筛选结果</button>
+      <button id="invertLoaded" class="link" data-i18n="invert">反选已加载</button>
+      <button id="clearSelected" class="link" data-i18n="clearSelection">清空选择</button>
+      <button id="seeSelected" data-i18n="seeSelected">查看已选</button>
+      <button id="exitMulti" class="link" data-i18n="exit">退出</button>
+      <button id="batchDelete" class="danger" data-icon="bin" data-i18n="deleteSelection">删除选中</button>
+    </div>
+    <div id="reviewBar" class="actionDock" hidden>
+      <strong role="status" data-i18n="marked">已标记 <span id="marked">0</span> <span id="markedBytes"></span></strong>
+      <button class="link" id="unmark" data-i18n="clearMarks">清空标记</button>
+      <button id="cleanMarks" class="danger" data-icon="bin" data-i18n="cleanMarks">清理选中</button>
     </div>
   </main>
   <aside id="drawer" aria-labelledby="filename" hidden>
     <div class="drawerHead">
-      <h2 id="filename">素材详情</h2>
-      <button id="deleteAsset" class="link" data-icon="bin" title="删除当前素材 (Delete)" hidden>删除</button>
-      <button id="closeDrawer" class="icon" data-icon="close" aria-label="关闭详情" title="关闭详情 (Esc)"></button>
+      <h2 id="filename" data-i18n="details">素材详情</h2>
+      <button id="deleteAsset" class="dangerOutline" data-icon="bin" title="删除当前素材 (Delete)" data-i18n-title="deleteHint" hidden data-i18n="delete">删除</button>
+      <button id="closeDrawer" class="icon" data-icon="close" aria-label="关闭详情" data-i18n-aria-label="closeDetails" title="关闭详情 (Esc)" data-i18n-title="closeEsc"></button>
     </div>
     <div id="detail"></div>
     <div id="feedback" role="status"></div>
   </aside>
   </div>
   <footer id="statusBar">
-    <span id="scanState" role="status">正在连接本机索引…</span>
-    <div id="performance" aria-label="本次运行耗时">
+    <span id="scanState" role="status" data-i18n="connecting">正在连接本机索引…</span>
+    <div id="performance" aria-label="本次运行耗时" data-i18n-aria-label="timings">
       <span id="screenMetrics" role="group" hidden></span>
       <span id="scanMetrics" role="group" hidden></span>
     </div>
     <span id="inventory"></span>
-    <span id="local">仅本机</span>
+    <span id="local" data-i18n="local">仅本机</span>
   </footer>
-  <div id="moveNotice" hidden>
-    <span id="moveResult" role="status"></span>
-    <button class="link" id="undoDelete" data-icon="undo">撤销</button>
-    <button class="icon" id="dismissMove" aria-label="关闭提示" data-icon="close"></button>
-  </div>
   <dialog id="deleteDialog" aria-labelledby="deleteTitle" aria-describedby="deletePath deleteHelp">
-    <h2 id="deleteTitle">删除这份素材？</h2>
+    <div class="confirmHead">
+      <span id="riskIcon"></span>
+      <div><h2 id="deleteTitle"></h2><p id="deleteSize"></p></div>
+    </div>
     <p id="deletePath"></p>
-    <p id="deleteHelp" class="explain">原文件将移到本库的 .media-vault-trash，仍占用磁盘空间。可从「最近删除」恢复原文件、标签和评分。</p>
+    <div class="filterRow" id="planFilters">
+      <select id="planType" aria-label="本次清理类型" data-i18n-aria-label="planType"></select><select id="planDir" aria-label="本次清理目录" data-i18n-aria-label="planDir"></select>
+      <span id="planNote" data-i18n="planNote">点画面预览，取消勾选可排除</span>
+    </div>
+    <div id="deleteList" class="visualGrid"></div>
+    <label id="wholeGate" hidden><input id="wholeAck" type="checkbox"><span id="wholeText"></span></label>
+    <p id="deleteHelp" class="explain"></p>
+    <label id="riskCheck" hidden data-i18n="risk"><input id="acknowledge" type="checkbox">我已核对清单，确认永久删除</label>
+    <progress id="cleanupProgress" hidden aria-label="清理进度" data-i18n-aria-label="progress"></progress>
+    <p id="progressText" role="status"></p>
     <p id="deleteError" role="alert"></p>
     <div class="folderActions">
-      <button id="cancelDelete" autofocus>取消</button>
-      <button id="confirmDelete" data-icon="bin">移到最近删除</button>
+      <button id="cancelDelete" autofocus data-i18n="cancel">取消</button>
+      <button id="confirmDelete" data-icon="bin" data-i18n="moveTrash">移到最近删除</button>
+      <button id="permanent" class="danger" data-icon="eraseIcon" data-i18n="erase">永久删除</button>
     </div>
   </dialog>
   <dialog id="trashDialog" aria-labelledby="trashTitle">
     <div class="drawerHead">
-      <h2 id="trashTitle">最近删除</h2>
-      <button class="icon" id="closeTrash" aria-label="关闭最近删除" data-icon="close" autofocus></button>
+      <h2 id="trashTitle" data-i18n="trash">最近删除</h2>
+      <button class="icon" id="closeTrash" aria-label="关闭最近删除" data-i18n-aria-label="closeTrash" data-icon="close" autofocus></button>
     </div>
     <div class="management">
-      <p class="explain">保留已添加目录中的删除记录，不会自动清空。恢复到原路径时不会覆盖同名文件。</p>
+      <div class="trashStats">
+        <div><strong id="trashSize"></strong><span id="trashTotal"></span></div>
+        <button id="emptyTrash" class="dangerOutline" data-icon="eraseIcon" data-i18n="emptyTrash">清空最近删除</button>
+      </div>
+      <p class="explain" data-i18n="trashHelp">文件仍占用磁盘空间，不会自动清空。恢复时会保留标注，不会覆盖同名文件。</p>
+      <div class="filterRow">
+          <select id="trashType" aria-label="回收素材类型" data-i18n-aria-label="trashType"><option value="" data-i18n="allTypes">全部类型</option><option value="image" data-i18n="image">图片</option><option value="video" data-i18n="video">视频</option></select>
+          <select id="trashDir" aria-label="回收素材原目录" data-i18n-aria-label="trashDir"></select>
+          <select id="trashOrder" aria-label="回收素材排序" data-i18n-aria-label="trashOrder"><option value="" data-i18n="trash">最近删除</option><option value="old" data-i18n="oldestDeleted">最早删除</option><option value="size" data-i18n="largest">文件最大</option></select>
+        </div>
+        <div id="trashActions">
+        <label data-i18n="allTrash"><input type="checkbox" id="allTrash"> 全选当前结果</label>
+        <span id="trashCount"></span>
+        <button id="restoreSelected" data-icon="undo" data-i18n="restore">恢复</button>
+        <button id="purgeSelected" class="dangerOutline" data-i18n="erase">永久删除</button>
+      </div>
       <p id="trashMessage" role="status"></p>
-      <div id="trashList"></div>
+      <div id="trashList" class="visualGrid"></div>
     </div>
   </dialog>
   <dialog id="manager" aria-labelledby="managerTitle">
     <div class="drawerHead">
-      <h2 id="managerTitle">媒体库管理</h2>
-      <button id="closeManager" class="icon" data-icon="close" aria-label="关闭目录管理" autofocus></button>
+      <h2 id="managerTitle" data-i18n="settings">媒体库管理</h2>
+      <button id="closeManager" class="icon" data-icon="close" aria-label="关闭目录管理" data-i18n-aria-label="closeManager" autofocus></button>
     </div>
     <div class="management">
       <div class="row">
-        <h3>媒体目录 <span id="folderCount"></span></h3>
-        <button id="scanAll" data-icon="sync" class="link">全部扫描</button>
+        <h3 data-i18n="folders">媒体目录 <span id="folderCount"></span></h3>
+        <button id="scanAll" data-icon="sync" class="link" data-i18n="scanAll">全部扫描</button>
       </div>
       <div class="explain" id="screenDetails" role="group" hidden></div>
       <div id="folderList"></div>
       <div class="folderActions">
-        <button id="addFolder" data-icon="plus" class="primary">添加文件夹</button>
-        <button id="manual" class="link" aria-expanded="false" aria-controls="pathForm">输入路径</button>
+        <button id="addFolder" data-icon="plus" class="primary" data-i18n="addFolder">添加文件夹</button>
+        <button id="manual" class="link" aria-expanded="false" aria-controls="pathForm" data-i18n="manual">输入路径</button>
       </div>
       <form id="pathForm" hidden>
-        <label for="folderPath">文件夹完整路径</label>
-        <div><input id="folderPath" placeholder="D:\Media" autocomplete="off" required><button>添加</button></div>
+        <label for="folderPath" data-i18n="folderPath">文件夹完整路径</label>
+        <div><input id="folderPath" placeholder="D:\Media" autocomplete="off" required><button data-i18n="add">添加</button></div>
       </form>
       <p id="folderMessage" role="status"></p>
-      <p class="explain">包含子文件夹。移除目录会保留本机索引和标注，原文件不受影响。</p>
+      <p class="explain" data-i18n="folderHelp">包含子文件夹。移除目录会保留本机索引和标注，原文件不受影响。</p>
       <section id="preferences">
-        <h3>偏好设置</h3>
-        <label><input type="checkbox" id="startup">启动时增量扫描</label>
-        <label><input type="checkbox" id="watch">监控文件夹变化并自动更新</label>
+        <h3 data-i18n="preferences">偏好设置</h3>
+        <label class="language" data-i18n="language">界面语言<select id="language" disabled>
+          <option value="system" data-i18n="system">跟随系统</option>
+          <option value="zh-CN" lang="zh-CN">简体中文</option>
+          <option value="en" lang="en">English</option>
+        </select></label>
+        <label data-i18n="startup"><input type="checkbox" id="startup">启动时增量扫描</label>
+        <label data-i18n="watch"><input type="checkbox" id="watch">监控文件夹变化并自动更新</label>
         <details id="ignoreSettings">
-          <summary id="editRules">扫描忽略规则 <span id="ruleCount"></span></summary>
-          <label for="ignoreRules">每行一条，区分大小写。清空后扫描所有支持的素材。</label>
+          <summary id="editRules" data-i18n="rules">扫描忽略规则 <span id="ruleCount"></span></summary>
+          <label for="ignoreRules" data-i18n="rulesHint">每行一条，区分大小写。清空后扫描所有支持的素材。</label>
           <textarea id="ignoreRules" spellcheck="false" rows="7" aria-describedby="ruleHelp"></textarea>
-          <p id="ruleHelp" class="explain">以 / 结尾只匹配目录，* 匹配文件名中的任意字符，** 可跨目录。保存后会重扫所有媒体库，移除被忽略项的索引和标注，原文件保留。</p>
+          <p id="ruleHelp" class="explain" data-i18n="rulesHelp">以 / 结尾只匹配目录，* 匹配文件名中的任意字符，** 可跨目录。保存后会重扫所有媒体库，移除被忽略项的索引和标注，原文件保留。</p>
           <div class="folderActions">
-            <button id="saveRules" class="primary" disabled>保存并重扫</button>
-            <button id="defaultRules" class="link">恢复默认</button>
+            <button id="saveRules" class="primary" disabled data-i18n="saveRules">保存并重扫</button>
+            <button id="defaultRules" class="link" data-i18n="defaults">恢复默认</button>
           </div>
           <p id="ruleMessage" role="status"></p>
         </details>
       </section>
       <footer>
-        <p class="explain">关闭窗口会退出程序。转入后台后会继续扫描和监控，双击程序即可恢复窗口。</p>
-        <button id="background" data-icon="hide">转入后台</button>
-        <button id="quit" data-icon="power">退出程序</button>
+        <p class="explain" data-i18n="backgroundHelp">关闭窗口会退出程序。转入后台后会继续扫描和监控，双击程序即可恢复窗口。</p>
+        <button id="background" data-icon="hide" data-i18n="background">转入后台</button>
+        <button id="quit" data-icon="power" data-i18n="quit">退出程序</button>
       </footer>
     </div>
   </dialog>
   <dialog id="confirmAction" aria-labelledby="confirmTitle">
     <h2 id="confirmTitle"></h2>
     <p id="confirmText"></p>
-    <div class="folderActions"><button id="cancelAction" autofocus>取消</button><button id="acceptAction" class="primary">确定</button></div>
+    <div class="folderActions"><button id="cancelAction" autofocus data-i18n="cancel">取消</button><button id="acceptAction" class="primary" data-i18n="ok">确定</button></div>
   </dialog>
-  <dialog id="lightbox" aria-label="原图预览">
-    <button id="closeImage" class="icon" data-icon="close" aria-label="关闭原图"></button>
+  <dialog id="viewer" aria-label="核验素材" data-i18n-aria-label="verify">
+    <div class="drawerHead"><h2 id="viewTitle"></h2><button class="icon" id="closeView" data-icon="close" aria-label="关闭预览" data-i18n-aria-label="closePreview" autofocus></button></div>
+    <div id="viewStage"></div>
+    <div id="viewMeta"></div>
+    <div class="viewFoot"><button id="prevView" data-i18n="previous">上一项</button><span id="viewIndex"></span><button id="nextView" data-i18n="next">下一项</button><div id="viewActions"></div></div>
+  </dialog>
+  <dialog id="strategy" aria-labelledby="strategyTitle">
+    <div class="drawerHead"><h2 id="strategyTitle" data-i18n="recommend">批量标记冗余副本</h2><button class="icon" id="closeStrategy" data-icon="close" aria-label="关闭规则" data-i18n-aria-label="closeRules" autofocus></button></div>
+    <div class="management">
+      <p class="explain" data-i18n="strategyHelp">仅处理完全相同组。按顺序优先保留，保护目录内的文件一律不自动标记。包含各级子目录。</p>
+      <label data-i18n="scope">处理范围<select id="strategyScope"></select></label>
+      <div class="filterRow"><select id="ruleDir" aria-label="选择目录" data-i18n-aria-label="pickDir"></select><select id="ruleRole" aria-label="目录用途" data-i18n-aria-label="role">
+        <option value="prefer" data-i18n="prefer">优先保留</option><option value="protect" data-i18n="protect">保护目录</option><option value="remove" data-i18n="removeFirst">优先清理</option>
+      </select><button id="addRule" data-i18n="addRule">添加规则</button></div>
+      <div id="rules"></div>
+      <label data-i18n="onlyRemove"><input type="checkbox" id="onlyRemove">仅标记「优先清理」目录内的文件</label>
+      <label data-i18n="skipManual"><input type="checkbox" id="skipManual" checked>跳过手动调整过的组</label>
+      <label data-i18n="tieBreak">无法确定保留项时<select id="tieBreak">
+        <option value="" data-i18n="skip">跳过，留给我判断</option><option value="new" data-i18n="newest">保留最新修改</option>
+        <option value="old" data-i18n="oldest">保留最早修改</option><option value="path" data-i18n="firstPath">保留路径排序第一份</option>
+      </select></label>
+      <p id="strategyStats" role="status"></p><p id="strategyHint" class="explain"></p>
+      <div id="strategyList"></div>
+      <button class="primary" id="applyStrategy" data-i18n="apply">应用标记</button>
+    </div>
+  </dialog>
+  <dialog id="lightbox" aria-label="原图预览" data-i18n-aria-label="original">
+    <button id="closeImage" class="icon" data-icon="close" aria-label="关闭原图" data-i18n-aria-label="closeOriginal"></button>
     <img alt="">
   </dialog>
 </body>

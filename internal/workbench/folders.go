@@ -22,12 +22,12 @@ func defaultIgnore() []string {
 
 func validateRules(rules []string) error {
 	if len(rules) > 256 {
-		return errors.New("忽略规则最多 256 条。")
+		return &folderError{code: "folder.tooMany", message: "忽略规则最多 256 条。"}
 	}
 	for i, rule := range rules {
 		if len(rule) > 512 || strings.TrimSpace(rule) == "" || strings.IndexFunc(rule, unicode.IsControl) >= 0 ||
 			scanner.ValidateIgnore([]string{rule}) != nil {
-			return errors.New("第 " + strconv.Itoa(i+1) + " 条忽略规则无效，请检查路径和通配符。")
+			return &folderError{code: "folder.pattern", rule: i + 1, message: "第 " + strconv.Itoa(i+1) + " 条忽略规则无效，请检查路径和通配符。"}
 		}
 	}
 	return nil
@@ -51,6 +51,14 @@ func (m *manager) advance(tree bool, paths []string) {
 	}
 	m.changes = append(m.changes, paths)
 }
+
+// Keep the text response for older readers. UI behavior uses stable identifiers.
+type folderError struct {
+	code, message string
+	rule          int
+}
+
+func (e *folderError) Error() string { return e.message }
 
 type folderAction struct {
 	Action      string       `json:"action"`
@@ -124,6 +132,7 @@ func (a *App) manage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err := m.background(); err != nil {
+			w.Header().Set("X-Media-Error", "folder.window")
 			http.Error(w, err.Error(), http.StatusServiceUnavailable)
 			return
 		}
@@ -133,6 +142,7 @@ func (a *App) manage(w http.ResponseWriter, r *http.Request) {
 		m.mu.Lock()
 		if m.picking || m.pick == nil || m.ctx.Err() != nil {
 			m.mu.Unlock()
+			w.Header().Set("X-Media-Error", "folder.picker")
 			http.Error(w, "请先关闭已打开的文件夹选择窗口。", http.StatusConflict)
 			return
 		}
@@ -143,6 +153,7 @@ func (a *App) manage(w http.ResponseWriter, r *http.Request) {
 		m.picking = false
 		m.mu.Unlock()
 		if err != nil {
+			w.Header().Set("X-Media-Error", "folder.manual")
 			http.Error(w, "无法打开系统选择器，请手动输入文件夹路径。", http.StatusUnprocessableEntity)
 			return
 		}
@@ -154,6 +165,13 @@ func (a *App) manage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := m.change(action); err != nil {
+		var detail *folderError
+		if errors.As(err, &detail) {
+			w.Header().Set("X-Media-Error", detail.code)
+			if detail.rule > 0 {
+				w.Header().Set("X-Media-Rule", strconv.Itoa(detail.rule))
+			}
+		}
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
@@ -164,7 +182,7 @@ func (m *manager) change(action folderAction) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.ctx.Err() != nil {
-		return errors.New("媒体库正在关闭。")
+		return &folderError{code: "folder.closing", message: "媒体库正在关闭。"}
 	}
 	switch action.Action {
 	case "add":
@@ -174,6 +192,12 @@ func (m *manager) change(action folderAction) error {
 			break
 		}
 		p := *action.Preferences
+		if p.Language == "" {
+			p.Language = m.prefs.Language
+		}
+		if !validLanguage(p.Language) {
+			return &folderError{code: "folder.language", message: "无效的界面语言。"}
+		}
 		if p.Ignore == nil {
 			p.Ignore = m.prefs.Ignore
 		}
@@ -182,10 +206,10 @@ func (m *manager) change(action folderAction) error {
 		}
 		rulesChanged := !slices.Equal(m.prefs.Ignore, p.Ignore)
 		if rulesChanged && slices.ContainsFunc(m.entries, func(f *folder) bool { return f.moving }) {
-			return errors.New("正在处理文件，请稍后再修改扫描规则。")
+			return &folderError{code: "folder.busy", message: "正在处理文件，请稍后再修改扫描规则。"}
 		}
 		if err := m.save(m.entries, p); err != nil {
-			return errors.New("无法保存偏好设置。")
+			return &folderError{code: "folder.save", message: "无法保存偏好设置。"}
 		}
 		watchChanged := m.prefs.Watch != p.Watch
 		m.prefs = p
@@ -211,12 +235,12 @@ func (m *manager) change(action folderAction) error {
 				return nil
 			}
 		}
-		return errors.New("文件夹已移除，请刷新。")
+		return &folderError{code: "folder.removed", message: "文件夹已移除，请刷新。"}
 	case "scanAll":
 		for _, f := range m.entries {
 			m.queue(f)
 		}
 		return nil
 	}
-	return errors.New("无效的目录操作。")
+	return &folderError{code: "folder.invalid", message: "无效的目录操作。"}
 }

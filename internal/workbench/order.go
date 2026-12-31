@@ -59,6 +59,10 @@ func earlier(a, b catalog.Record, order string) bool {
 		return a.Size > b.Size
 	case "mtime":
 		return a.MTimeNS > b.MTimeNS
+	case "duration_asc":
+		return a.DurationMS > 0 && (b.DurationMS == 0 || a.DurationMS < b.DurationMS)
+	case "duration_desc":
+		return a.DurationMS > b.DurationMS
 	default:
 		// SQLite NOCASE folds only ASCII.
 		fold := func(c rune) rune {

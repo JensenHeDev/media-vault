@@ -83,6 +83,7 @@ func setup(t *testing.T) fixture {
 			v.Metadata = &metadata.Metadata{Prompt: "sunset 林间山谷 <pre>", NegativePrompt: "blur", Seed: &seed, Model: "test", Workflow: json.RawMessage(workflow)}
 		case "clip.mp4":
 			v.Thumbnail = v.SHA256 + ".webp"
+			v.DurationMS = 2000
 		}
 	}
 	if err := s.Replace(t.Context(), base, next); err != nil {
@@ -115,6 +116,40 @@ func decode[T any](t *testing.T, w *httptest.ResponseRecorder) T {
 		t.Fatal(err)
 	}
 	return v
+}
+
+func TestDurationMergePages(t *testing.T) {
+	var list []source
+	for i, name := range []string{"z", "a"} {
+		s, err := catalog.Create(filepath.Join(t.TempDir(), "clips.db"), t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { s.Close() })
+		base, err := s.Previous(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		next := base.Snapshot
+		for j, ms := range []int64{2000, 0, int64(1000 + 2000*i)} {
+			next.Assets = append(next.Assets, asset.Asset{Entry: scanner.Entry{Path: fmt.Sprintf("%s%d.mp4", name, j), SHA256: strings.Repeat("b", 64), Size: 12}, Kind: asset.Video, DurationMS: ms})
+		}
+		if err := s.Replace(t.Context(), base, next); err != nil {
+			t.Fatal(err)
+		}
+		list = append(list, source{store: s, prefix: name + "/"})
+	}
+	for order, want := range map[string][]string{
+		"duration_asc":  {"z2", "z0", "a0", "a2", "z1", "a1"},
+		"duration_desc": {"a2", "z0", "a0", "z2", "z1", "a1"},
+	} {
+		for i, name := range want {
+			rows, err := sortedGallery(t.Context(), list, catalog.Filter{Sort: order, Limit: 1, Offset: i})
+			if err != nil || len(rows) != 1 || rows[0].Path != name[:1]+"/"+name+".mp4" {
+				t.Fatal(order, i, rows, err)
+			}
+		}
+	}
 }
 
 func TestWorkbench(t *testing.T) {
@@ -155,6 +190,15 @@ func TestWorkbench(t *testing.T) {
 	}
 	if p := decode[page](t, get("/api/assets?kind=video")); p.More || len(p.Items) != 1 || p.Items[0].Kind != asset.Video {
 		t.Fatal("video filter")
+	}
+	if p := decode[page](t, get("/api/assets?duration_max_ms=2001&sort=duration_asc")); p.More || len(p.Items) != 1 || p.Items[0].Duration != 2000 || p.Items[0].Kind != asset.Video {
+		t.Fatal("duration filter")
+	}
+	if p := decode[page](t, get("/api/assets?duration_max_ms=2000")); len(p.Items) != 0 {
+		t.Fatal("duration boundary")
+	}
+	for _, path := range []string{"/api/assets?duration_max_ms=2001&kind=image", "/api/assets?duration_max_ms=0", "/api/assets?sort=duration_bad"} {
+		f.call(t, 400, "GET", path, "")
 	}
 	w = get("/api/assets?q=" + url.QueryEscape("间山 sunset") + "&kind=image&tag=star&rating=4&model=test")
 	p := decode[page](t, w)

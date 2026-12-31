@@ -19,9 +19,14 @@ import (
 )
 
 type Preferences struct {
-	Startup bool     `json:"startup"`
-	Watch   bool     `json:"watch"`
-	Ignore  []string `json:"ignore"`
+	Language string   `json:"language"`
+	Startup  bool     `json:"startup"`
+	Watch    bool     `json:"watch"`
+	Ignore   []string `json:"ignore"`
+}
+
+func validLanguage(lang string) bool {
+	return lang == "system" || lang == "zh-CN" || lang == "en"
 }
 
 type config struct {
@@ -81,11 +86,16 @@ func OpenDesktop(home string, pick func() ([]string, error), quit func()) (*App,
 	cfg := config{Preferences: Preferences{Startup: true, Watch: true, Ignore: defaultIgnore()}}
 	data, err := os.ReadFile(filepath.Join(home, "folders.json"))
 	if err == nil {
+		// Existing profiles predate language selection and used Chinese.
+		cfg.Language = "zh-CN"
 		if err := json.Unmarshal(data, &cfg); err != nil {
 			return nil, errors.New("目录配置损坏，请检查 folders.json")
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return nil, err
+	}
+	if !validLanguage(cfg.Language) {
+		cfg.Language = "system"
 	}
 	if cfg.Ignore == nil {
 		cfg.Ignore = defaultIgnore()
@@ -245,11 +255,11 @@ func (m *manager) save(entries []*folder, prefs Preferences) error {
 func (m *manager) add(path string) error {
 	path = filepath.Clean(strings.Trim(strings.TrimSpace(path), "\""))
 	if checkDirectory(path) != nil {
-		return errors.New("请选择可访问的本机文件夹，不能使用快捷方式或目录链接。")
+		return &folderError{code: "folder.access", message: "请选择可访问的本机文件夹，不能使用快捷方式或目录链接。"}
 	}
 	path, err := filepath.EvalSymlinks(path)
 	if err != nil || !m.allowed(path) {
-		return errors.New("文件夹已添加，或与已有目录、应用数据目录重叠。")
+		return &folderError{code: "folder.overlap", message: "文件夹已添加，或与已有目录、应用数据目录重叠。"}
 	}
 	f := m.newFolder(path)
 	list := append(slices.Clone(m.entries), f)
@@ -257,7 +267,7 @@ func (m *manager) add(path string) error {
 		if f.store != nil {
 			f.store.Close()
 		}
-		return errors.New("无法保存目录设置，请检查写入权限。")
+		return &folderError{code: "folder.write", message: "无法保存目录设置，请检查写入权限。"}
 	}
 	m.entries = list
 	m.advance(true, nil)
@@ -269,11 +279,11 @@ func (m *manager) add(path string) error {
 func (m *manager) remove(i int) error {
 	f := m.entries[i]
 	if f.moving {
-		return errors.New("正在处理文件，请稍后再移除目录。")
+		return &folderError{code: "folder.removeBusy", message: "正在处理文件，请稍后再移除目录。"}
 	}
 	list := slices.Delete(slices.Clone(m.entries), i, i+1)
 	if err := m.save(list, m.prefs); err != nil {
-		return errors.New("无法保存目录设置。")
+		return &folderError{code: "folder.persist", message: "无法保存目录设置。"}
 	}
 	m.entries = list
 	m.advance(true, nil)

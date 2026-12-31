@@ -1,38 +1,40 @@
+import { tr, locale, problem, setLanguage, count } from './i18n.js';
 import { $, node, icon } from './view.js';
 
 import { setSources } from './tree.js';
 import { folderTiming, updateTimings } from './timing.js';
 
 const dialog = $('manager');
+import { view } from './visual.js';
 const confirmation = $('confirmAction');
 const choices = ['startup', 'watch'];
-const states = { ready: '已同步', offline: '离线，保留上次索引', error: '扫描失败，请重试', scanning: '正在建立索引', enriching: '后台补全中', queued: '等待扫描' };
+const states = { ready: 'synced', offline: 'offline', error: 'scanFailed', scanning: 'indexing', enriching: 'enriching', queued: 'queued' };
 const problems = {
-  root_missing: '根目录不存在或设备已断开', root_denied: '无权读取根目录',
-  move_pending: '删除或恢复中断，请检查原路径与回收目录后重扫',
-  root_unavailable: '根目录不可用', index_denied: '无权访问索引，请检查应用数据目录'
+  root_missing: 'missingRoot', root_denied: 'deniedRoot',
+  move_pending: 'interrupted',
+  root_unavailable: 'unavailableRoot', index_denied: 'indexDenied'
 };
 const reasons = {
-  denied_dirs: '个无权限目录', denied_files: '个无权限文件',
-  busy_dirs: '个被占用的目录', busy_files: '个被占用的文件'
+  denied_dirs: 'deniedDirs', denied_files: 'deniedFiles',
+  busy_dirs: 'busyDirs', busy_files: 'busyFiles'
 };
 function skippedText(report) {
   const parts = [];
   for (const [key, label] of Object.entries(reasons)) {
-    if (report[key]) parts.push(report[key].toLocaleString() + ' ' + label);
+    if (report[key]) parts.push(count(label, report[key]));
   }
-  return parts.length ? '跳过 ' + parts.join('、') : '';
+  return parts.length ? tr('skipped') + parts.join(locale() === 'en' ? ', ' : '、') : '';
 }
 
 const working = f => ['queued', 'scanning', 'enriching'].includes(f.state);
 function progress(folders) {
   const active = folders.filter(working);
-  const sum = key => active.reduce((n, f) => n + (f.state === 'queued' ? 0 : f[key] || 0), 0).toLocaleString();
-  if (active.every(f => f.state === 'queued')) return '等待扫描';
+  const sum = key => active.reduce((n, f) => n + (f.state === 'queued' ? 0 : f[key] || 0), 0);
+  if (active.every(f => f.state === 'queued')) return tr('queued');
   const indexing = active.some(f => f.state === 'scanning');
-  const parts = [indexing ? '正在建立索引' : '', '已发现 ' + sum('discovered') + ' 项'];
+  const parts = [indexing ? tr('indexing') : '', tr('found') + count('items', sum('discovered'))];
   if (active.some(f => f.state === 'enriching' && f.total > 0)) {
-    parts.push('后台生成封面与元数据 ' + sum('completed') + '/' + sum('total'));
+    parts.push(tr('posters') + sum('completed') + '/' + sum('total'));
   }
   return parts.filter(Boolean).join(' · ');
 }
@@ -40,11 +42,11 @@ function progress(folders) {
 function describeFolder(row, f) {
   const info = row.querySelector('.folderInfo');
   const skipped = f.state === 'ready' && f.skipped;
-  const note = skipped ? '（' + skippedText(skipped) + '）' : '';
-  const reason = problems[f.problem] || states[f.state];
+  const note = skipped ? ' (' + skippedText(skipped) + ')' : '';
+  const reason = tr(problems[f.problem] || states[f.state]);
   info.querySelector('span').textContent = f.state === 'ready'
-    ? '已同步 ' + (f.count - (skipped?.retained || 0)).toLocaleString() + ' 项' + note
-    : working(f) ? progress([f]) : reason + ' · ' + (f.problem ? '保留索引 ' : '') + f.count.toLocaleString() + ' 项';
+    ? tr('syncedN') + count('items', f.count - (skipped?.retained || 0)) + note
+    : working(f) ? progress([f]) : reason + ' · ' + (f.problem ? tr('retained') : '') + count('items', f.count);
   const metric = info.querySelector('.folderTiming');
   metric.textContent = folderTiming(f);
   metric.hidden = !metric.textContent;
@@ -58,11 +60,25 @@ function describeFolder(row, f) {
   const total = Object.keys(reasons).reduce((n, key) => n + skipped[key], 0);
   const list = node('ul');
   for (const w of skipped.warnings) {
-    const reason = w.reason === 'file_busy' ? '被占用' : '无读取权限';
-    list.append(node('li', '', w.path + (w.directory ? '/' : '') + ' · ' + reason));
+    const reason = w.reason === 'file_busy' ? tr('busy') : tr('cannotRead');
+    const entry = node('li', '', w.path + (w.directory ? '/' : '') + ' · ' + reason);
+    if (!w.directory && skipped.retained) {
+      const look = node('button', 'link', tr('verifyIndex'));
+      look.onclick = async () => {
+        try {
+          const path = f.path.replaceAll('\\', '/').replace(/\/$/, '') + '/' + w.path;
+          const res = await fetch('/api/asset?' + new URLSearchParams({ path }));
+          if (!res.ok) throw new Error();
+          const item = await res.json();
+          if (look.isConnected) view([item]);
+        } catch { look.textContent = tr('indexMissing'); }
+      };
+      entry.append(look);
+    }
+    list.append(entry);
   }
-  let label = total > skipped.warnings.length ? '查看前 ' + skipped.warnings.length + ' 条跳过记录' : '查看跳过记录';
-  if (skipped.retained) label += ' · 另保留 ' + skipped.retained.toLocaleString() + ' 项旧索引';
+  let label = total > skipped.warnings.length ? count('firstSkipped', skipped.warnings.length) : tr('seeSkipped');
+  if (skipped.retained) label += ' · ' + count('older', skipped.retained);
   if (!details) {
     box.append(node('summary'), list);
     info.append(box);
@@ -89,7 +105,7 @@ async function call(action) {
   const res = await fetch('/api/folders' + query, action ? {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(action)
   } : {});
-  if (!res.ok) throw new Error((await res.text()).trim() || '操作失败，请重试。');
+  if (!res.ok) throw new Error(await problem(res));
   const data = await res.json();
   if (addStart != null) data.addStart = addStart;
   return data;
@@ -115,13 +131,13 @@ function folderRow(f) {
   const row = node('div', 'folderRow');
   const info = node('div', 'folderInfo');
   info.append(node('strong', '', f.path), node('span'), node('small', 'folderTiming'));
-  const scan = node('button', 'link', '扫描');
-  scan.setAttribute('aria-label', '扫描 ' + f.path);
+  const scan = node('button', 'link', tr('scan'));
+  scan.setAttribute('aria-label', tr('scanPrefix') + f.path);
   scan.onclick = () => change({ action: 'scan', path: f.path });
-  const remove = node('button', 'link remove', '移除');
-  remove.setAttribute('aria-label', '移除 ' + f.path);
-  remove.onclick = () => confirmAction('移除这个媒体目录？',
-    f.path + ' 将从素材库中隐藏。原文件和本机标注会保留。', '移除', () => change({ action: 'remove', path: f.path }));
+  const remove = node('button', 'link remove', tr('remove'));
+  remove.setAttribute('aria-label', tr('removePrefix') + f.path);
+  remove.onclick = () => confirmAction(tr('detach'),
+    f.path + tr('detachHelp'), tr('remove'), () => change({ action: 'remove', path: f.path }));
   row.append(icon('folder'), info, scan, remove);
   return row;
 }
@@ -131,13 +147,18 @@ function render({ first_page: firstPage, ...data }, moved = false) {
   current = data;
   const folders = data.folders;
   if (!data.defaults) return reload(false);
-  updateTimings(data, data.addStart);
+
   const changed = !previous || data.version !== previous.version;
-  const pathsChanged = !previous || previous.folders.length !== folders.length ||
+  const languageChanged = setLanguage(data.preferences.language);
+  if (languageChanged && !editingRules) $('ruleMessage').textContent = '';
+  updateTimings(data, data.addStart);
+  $('language').value = data.preferences.language || 'system';
+  $('language').disabled = busy;
+  const pathsChanged = languageChanged || !previous || previous.folders.length !== folders.length ||
     folders.some((f, i) => f.path !== previous.folders[i].path);
   if (pathsChanged) {
     $('folderList').replaceChildren(...folders.map(folderRow));
-    if (!folders.length) $('folderList').append(node('p', 'explain', '还没有添加媒体目录。'));
+    if (!folders.length) $('folderList').append(node('p', 'explain', tr('noFolders')));
     $('folderCount').textContent = folders.length;
     $('scanAll').hidden = !folders.length;
   }
@@ -158,10 +179,10 @@ function render({ first_page: firstPage, ...data }, moved = false) {
       }
     } else if (!scanning) {
       warning = true;
-      const reason = problems[f.problem] || states[f.state];
+      const reason = tr(problems[f.problem] || states[f.state]);
       failures.set(reason, (failures.get(reason) || 0) + 1);
     }
-    if (!changed && !scanning && row.dataset.state === f.state && Number(row.dataset.count) === f.count &&
+    if (!languageChanged && !changed && !scanning && row.dataset.state === f.state && Number(row.dataset.count) === f.count &&
         previous.folders[i].timing?.finished_ms === f.timing?.finished_ms &&
         previous.folders[i].problem === f.problem && JSON.stringify(previous.folders[i].skipped) === JSON.stringify(f.skipped)) return;
     row.dataset.state = f.state;
@@ -169,7 +190,7 @@ function render({ first_page: firstPage, ...data }, moved = false) {
     describeFolder(row, f);
     const button = row.querySelector('button');
     button.disabled = scanning;
-    button.textContent = ['error', 'offline'].includes(f.state) ? '重试' : '扫描';
+    button.textContent = ['error', 'offline'].includes(f.state) ? tr('retry') : tr('scan');
   });
   setSources(folders);
   $('manage').hidden = $('quickAdd').hidden = false;
@@ -178,20 +199,20 @@ function render({ first_page: firstPage, ...data }, moved = false) {
   const skippedLabel = skippedText(skipped);
   scan.dataset.state = warning ? 'error' : active ? 'scanning' : 'ready';
   const status = [
-    active ? progress(folders) : !folders.length ? '等待添加目录' :
-      data.preferences.watch ? '监控中' : '监控已关闭',
-    skippedLabel && '已同步 ' + synced.toLocaleString() + ' 项（' + skippedLabel + '）',
-    ...Array.from(failures, ([reason, count]) => count + ' 个目录' + ' · ' + reason)
+    active ? progress(folders) : !folders.length ? tr('waiting') :
+      data.preferences.watch ? tr('watching') : tr('watchOff'),
+    skippedLabel && tr('syncedN') + count('items', synced) + ' (' + skippedLabel + ')',
+    ...Array.from(failures, ([reason, n]) => count('rootCount', n) + ' · ' + reason)
   ].filter(Boolean).join(' · ');
   if (scan.textContent !== status) scan.textContent = status;
   scan.title = status;
-  $('total').textContent = folders.reduce((sum, f) => sum + f.count, 0).toLocaleString();
-  $('inventory').textContent = folders.length + ' 个目录 · ' + $('total').textContent + ' 项';
+  $('total').textContent = folders.reduce((sum, f) => sum + f.count, 0).toLocaleString(locale());
+  $('inventory').textContent = count('rootCount', folders.length) + ' · ' + count('items', folders.reduce((n, f) => n + f.count, 0));
   $('manage').classList.toggle('busy', active);
   $('manage').classList.toggle('warning', warning);
   $('scanAll').disabled = active;
   for (const key of choices) $(key).checked = data.preferences[key];
-  $('ruleCount').textContent = data.preferences.ignore.length + ' 条';
+  $('ruleCount').textContent = count('ruleCount', data.preferences.ignore.length);
   if (!editingRules && rules.value !== data.preferences.ignore.join('\n')) rules.value = data.preferences.ignore.join('\n');
   const finished = !active && previous?.folders.some(working);
   const annotated = previous && previous.annotations !== data.annotations;
@@ -241,10 +262,10 @@ async function check(moved = false) {
       clearTimeout(poll);
       poll = setTimeout(check, 3500);
     }
-    $('scanState').textContent = '连接中断，正在重试…';
+    $('scanState').textContent = tr('retrying');
     $('scanState').dataset.state = 'error';
-    $('manage').title = '连接中断，请重新打开程序';
-    message('无法连接本机媒体库，请重新打开程序。');
+    $('manage').title = tr('lost');
+    message(tr('reopen'));
   } finally {
     schedule();
   }
@@ -256,15 +277,15 @@ async function change(action) {
   generation++;
   clearTimeout(poll);
   const updatingRules = !!action.preferences?.ignore;
-  const buttons = [$('saveRules'), $('defaultRules'), rules, $('firstFolder'), $('addFolder'), $('pathForm').querySelector('button'), ...choices.map($)];
+  const buttons = [$('language'), $('saveRules'), $('defaultRules'), rules, $('firstFolder'), $('addFolder'), $('pathForm').querySelector('button'), ...choices.map($)];
   for (const el of buttons) el.disabled = true;
-  message(action.action === 'pick' ? '请在 Windows 窗口中选择文件夹，可按 Ctrl 多选。' : '');
+  message(action.action === 'pick' ? tr('pickHelp') : '');
   try {
     const data = await call(action);
     if (action.action === 'quit') {
       stopped = true;
       dialog.close();
-      document.body.replaceChildren(node('p', 'stopped', '正在退出媒体库…'));
+      document.body.replaceChildren(node('p', 'stopped', tr('quitting')));
       return;
     }
     if (action.action === 'pick') {
@@ -279,18 +300,19 @@ async function change(action) {
       if (updatingRules) {
         editingRules = false;
         $('ruleMessage').classList.remove('error');
-        $('ruleMessage').textContent = data.folders.length ? '规则已保存，正在更新媒体库。' : '规则已保存。';
+        $('ruleMessage').textContent = data.folders.length ? tr('rulesUpdating') : tr('savedRules');
       }
       render(data);
       if (action.action === 'add') $('folderPath').value = '';
     }
   } catch (error) {
-    const reason = error instanceof TypeError ? '无法连接本机媒体库，请重新打开程序。' : error.message;
+    const reason = error instanceof TypeError ? tr('reopen') : error.message;
     if (updatingRules) {
       $('ruleMessage').classList.add('error');
       $('ruleMessage').textContent = reason;
     } else message(reason);
     for (const key of choices) $(key).checked = current.preferences[key];
+    $('language').value = current.preferences.language;
   } finally {
     busy = false;
     for (const el of buttons) el.disabled = false;
@@ -331,6 +353,9 @@ export function initFolders(onChange) {
     e.preventDefault();
     change({ action: 'add', path: $('folderPath').value });
   };
+  $('language').onchange = () => change({ action: 'preferences', preferences: {
+    startup: current.preferences.startup, watch: current.preferences.watch, language: $('language').value
+  } });
   rules.oninput = editRules;
   $('defaultRules').onclick = () => {
     rules.value = current.defaults.join('\n');
@@ -342,7 +367,7 @@ export function initFolders(onChange) {
     change({ action: 'preferences', preferences: { ...current.preferences, ignore } });
   };
   $('scanAll').onclick = () => change({ action: 'scanAll' });
-  $('quit').onclick = () => confirmAction('退出媒体库？', '将停止扫描和目录监控。下次双击程序时会恢复已添加的目录。', '退出程序', () => change({ action: 'quit' }));
+  $('quit').onclick = () => confirmAction(tr('quitTitle'), tr('quitHelp'), tr('quit'), () => change({ action: 'quit' }));
   for (const key of choices) $(key).onchange = () => change({
     action: 'preferences', preferences: Object.fromEntries(choices.map(k => [k, $(k).checked]))
   });
