@@ -59,6 +59,45 @@ func replace(t testing.TB, s *Store, items ...asset.Asset) Baseline {
 	return base
 }
 
+func TestDurationPendingPages(t *testing.T) {
+	s, _, _ := fresh(t)
+	video := func(name string, ms int64) asset.Asset {
+		return asset.Asset{Entry: scanner.Entry{Path: name, SHA256: strings.Repeat("a", 64), Size: 10}, Kind: asset.Video, DurationMS: ms}
+	}
+	replace(t, s, video("a.mp4", 3000), video("b.mp4", 2999), video("c.mp4", 0), sample(1))
+	if err := s.indexSorts(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for _, pending := range []bool{false, true} {
+		if pending {
+			if err := s.stage(scanner.Entry{Path: "0.mp4", Size: 12}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, sort := range []string{"duration_asc", "duration_desc"} {
+			want := []string{"b.mp4", "a.mp4"}
+			if sort == "duration_desc" {
+				want[0], want[1] = want[1], want[0]
+			}
+			if pending {
+				want = append(want, "0.mp4")
+			}
+			want = append(want, "c.mp4", sample(1).Path)
+			for offset, path := range want {
+				rows, err := s.Gallery(t.Context(), Filter{Sort: sort, Limit: 1, Offset: offset})
+				if err != nil || len(rows) != 1 || rows[0].Path != path {
+					t.Fatalf("%s pending=%t offset=%d want %s: %v %v", sort, pending, offset, path, rows, err)
+				}
+			}
+			limit := int64(3000)
+			rows, err := s.Gallery(t.Context(), Filter{Sort: sort, Limit: 10, BeforeDurationMS: &limit})
+			if err != nil || len(rows) != 1 || rows[0].Path != "b.mp4" {
+				t.Fatal(rows, err)
+			}
+		}
+	}
+}
+
 func TestIndexLifecycle(t *testing.T) {
 	s, path, root := fresh(t)
 	a := sample(0)
@@ -70,6 +109,21 @@ func TestIndexLifecycle(t *testing.T) {
 	}
 	if item, err = s.Inspect(v.Path); err != nil || !reflect.DeepEqual(item.Asset, v) {
 		t.Fatalf("video roundtrip: %v %#v", err, item)
+	}
+	before := int64(2000)
+	hits, err := s.Search(t.Context(), Filter{Kind: asset.Video, BeforeDurationMS: &before, Limit: 10})
+	if err != nil || len(hits) != 1 || hits[0].Path != v.Path {
+		t.Fatalf("duration filter: %v %#v", err, hits)
+	}
+	exact := int64(1990)
+	hits, err = s.Search(t.Context(), Filter{Kind: asset.Video, BeforeDurationMS: &exact, Limit: 10})
+	if err != nil || len(hits) != 0 {
+		t.Fatalf("duration boundary: %v %#v", err, hits)
+	}
+	minimum := int64(1990)
+	hits, err = s.Search(t.Context(), Filter{Kind: asset.Video, MinDurationMS: &minimum, Sort: "duration_desc", Limit: 10})
+	if err != nil || len(hits) != 1 || hits[0].DurationMS != v.DurationMS {
+		t.Fatalf("duration minimum/sort: %v %#v", err, hits)
 	}
 	if _, err := Create(path, t.TempDir()); err == nil {
 		t.Fatal("accepted wrong root")

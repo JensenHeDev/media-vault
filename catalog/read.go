@@ -22,6 +22,7 @@ type Record struct {
 
 type Filter struct {
 	MinSize, MaxSize, FromNS, BeforeNS *int64
+	MinDurationMS, BeforeDurationMS    *int64
 	Query, Tag, Model, Directory       string
 	Sort                               string
 	Kind                               asset.Kind
@@ -109,6 +110,28 @@ func (s *Store) Inspect(path string) (Record, error) {
 	defer s.mu.Unlock()
 	_, v, err := s.inspect(path)
 	return v, err
+}
+
+// ReviewMetadata adds visual information only to members of a report.
+// Avoid pulling workflow blobs or generation prompts into the comparison.
+func (s *Store) ReviewMetadata(ctx context.Context, visit func(Record)) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.Query("SELECT "+tileFields+
+		", (SELECT group_concat(tag,char(31)) FROM (SELECT tag FROM tags WHERE asset_id=a.id ORDER BY tag))"+
+		tileTables+" WHERE"+notShadowed, func(r sqlite.Row) error {
+		var v Record
+		v.Path = r.Text(0)
+		v.SHA256 = r.Text(2)
+		v.Width, v.Height = int(r.Int64(4)), int(r.Int64(5))
+		v.DurationMS, v.Rating = r.Int64(6), int(r.Int64(7))
+		v.Thumbnail = r.Text(9)
+		if tags := r.Text(10); tags != "" {
+			v.Tags = strings.Split(tags, "\x1f")
+		}
+		visit(v)
+		return ctx.Err()
+	})
 }
 
 // Fingerprints skips all graph and prompt data for duplicate reports.
@@ -248,6 +271,10 @@ func (s *Store) searchRows(ctx context.Context, f Filter, q string, tiles bool, 
 		order = "a.size DESC,a.path"
 	case "mtime":
 		order = "a.mtime_ns DESC,a.path"
+	case "duration_asc":
+		order = "(a.duration_ms=0),a.duration_ms,a.path"
+	case "duration_desc":
+		order = "a.duration_ms DESC,a.path"
 	case "name":
 		// Trim every character except '/' from the right to locate
 		// the final component, including for legacy indexes.
@@ -266,6 +293,7 @@ func (s *Store) searchRows(ctx context.Context, f Filter, q string, tiles bool, 
 		value *int64
 	}{
 		{"a.size>=?", f.MinSize}, {"a.size<=?", f.MaxSize}, {"a.mtime_ns>=?", f.FromNS}, {"a.mtime_ns<?", f.BeforeNS},
+		{"a.duration_ms>=?", f.MinDurationMS}, {"a.duration_ms<?", f.BeforeDurationMS},
 	} {
 		if bound.value != nil {
 			where = append(where, bound.sql)
@@ -275,6 +303,11 @@ func (s *Store) searchRows(ctx context.Context, f Filter, q string, tiles bool, 
 	if f.Kind != "" {
 		where = append(where, "a.kind=?")
 		args = append(args, string(f.Kind))
+	}
+	if f.MinDurationMS != nil || f.BeforeDurationMS != nil {
+		// Duration is meaningful only for completed video analysis. Excluding
+		// pending rows prevents an unknown duration from looking like a tiny clip.
+		where = append(where, "a.kind='video' AND a.sha256<>'' AND a.duration_ms>0")
 	}
 	if f.Model != "" {
 		where = append(where, "p.model=?")
@@ -295,7 +328,9 @@ func (s *Store) searchRows(ctx context.Context, f Filter, q string, tiles bool, 
 	// On broad queries rank only FTS rowids before looking up page details.
 	// With other filters the joins must precede pagination.
 	ranked := q != "" && len(where) == 1 && f.Sort == ""
-	if pending && tiles && (len(where) == 0 || ranked) {
+	// Inventory projects pending durations as zero. Use that projection for
+	// both duration orders so unknowns sort last even during enrichment.
+	if pending && tiles && (len(where) == 0 || ranked) && f.Sort != "duration_asc" && f.Sort != "duration_desc" {
 		sql = mixedPage(f.Sort, ranked)
 	} else if ranked {
 		sql = columns + tables + ` JOIN (

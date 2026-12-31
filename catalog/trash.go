@@ -21,9 +21,9 @@ const trashSchema = `CREATE TABLE IF NOT EXISTS media_trash (
 
 type TrashEntry struct {
 	scanner.Entry
-	ID, Identity string
-	DeletedMS    int64
-	State        string
+	ID, Identity, Parent string
+	DeletedMS            int64
+	State                string
 }
 
 const trashFields = "SELECT id,path,size,mtime_ns,digest,identity,deleted_ms,state FROM media_trash"
@@ -71,12 +71,45 @@ func (s *Store) Trash(ctx context.Context, pending bool) ([]TrashEntry, error) {
 		if pending {
 			q = trashFields + " WHERE state!='stored'"
 		}
+		intent, err := s.purgeIntent()
+		if err != nil {
+			return err
+		}
+		if pending && intent.ID != "" {
+			out = append(out, intent)
+		}
 		return s.db.Query(q, func(r sqlite.Row) error {
-			out = append(out, trashRow(r))
+			if intent.ID == "" || r.Text(0) != intent.ID {
+				out = append(out, trashRow(r))
+			}
 			return ctx.Err()
 		})
 	})
 	return out, err
+}
+
+// StoredDetails decodes only the small fields needed by the viewer, on
+// demand. Old snapshots can contain large workflow and prompt graphs.
+func (s *Store) StoredDetails(ctx context.Context, t TrashEntry) (Record, error) {
+	var fields struct {
+		Width, Height, Rating int
+		Duration              int64 `json:"duration_ms"`
+		Tags                  []string
+	}
+	err := s.transaction(ctx, false, func() error {
+		found, body, err := s.trashByID(t.ID)
+		if err != nil {
+			return err
+		}
+		if found != t || found.State != "stored" {
+			return ErrNotFound
+		}
+		return json.Unmarshal([]byte(body), &fields)
+	})
+	var rec Record
+	rec.Width, rec.Height, rec.DurationMS = fields.Width, fields.Height, fields.Duration
+	rec.Tags, rec.Rating = fields.Tags, fields.Rating
+	return rec, err
 }
 
 // Keep the original workflow bytes, including whitespace and large numbers.

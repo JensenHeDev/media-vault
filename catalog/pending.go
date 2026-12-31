@@ -21,7 +21,11 @@ const pendingSchema = `pending (
 func (s *Store) indexSorts(ctx context.Context) error {
 	return s.transaction(ctx, true, func() error {
 		for _, table := range []string{"assets", "pending"} {
-			for _, key := range []struct{ name, expr string }{{"recent", "mtime_ns DESC"}, {"size", "size DESC"}, {"filename", basenameSQL}} {
+			keys := []struct{ name, expr string }{{"recent", "mtime_ns DESC"}, {"size", "size DESC"}, {"filename", basenameSQL}}
+			if table == "assets" {
+				keys = append(keys, struct{ name, expr string }{"duration", "(duration_ms=0),duration_ms"}, struct{ name, expr string }{"duration_desc", "duration_ms DESC"})
+			}
+			for _, key := range keys {
 				if err := s.db.Exec("CREATE INDEX IF NOT EXISTS " + table + "_" + key.name + " ON " + table + "(" + key.expr + ",path)"); err != nil {
 					return err
 				}
